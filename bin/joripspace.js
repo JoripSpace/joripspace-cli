@@ -16,6 +16,7 @@ const {
 } = require('../lib/help');
 const { createTemplateCommands } = require('../lib/template-commands');
 const { createCheckpointCommands } = require('../lib/checkpoint-commands');
+const { sourceWorkspaceForBuildDir } = require('../lib/deploy-source-snapshot');
 const { createRealtimeV2Commands } = require('../lib/realtime-v2-commands');
 const { createGithubCommands } = require('../lib/github-commands');
 const { createProjectCommand } = require('../lib/project-create');
@@ -768,12 +769,27 @@ async function deployCode(flags, options = {}) {
   const project = requireProjectId(flags);
   const label = stringFlag(flags, 'label').trim();
   if (!label) throw new Error('deploy requires --label');
-  let deployPayload;
+  let deployPayload = null;
+  let archiveReason = '';
   try {
     deployPayload = buildDeployPayload(flags);
   } catch (error) {
     if (error?.code !== 'archive_required') throw error;
-    return checkpointCommands.deployArchive(flags, project, label, error.message, options);
+    archiveReason = error.message;
+  }
+  // Build output deployments keep the connected project's original source.
+  const sourceWorkspace = sourceWorkspaceForBuildDir(
+    projectWorkspaceDir(flags),
+    stringFlag(flags, 'dir')
+  );
+  if (!deployPayload || sourceWorkspace) {
+    return checkpointCommands.deployArchive(
+      flags,
+      project,
+      label,
+      archiveReason || 'original source snapshot',
+      { ...options, sourceWorkspace }
+    );
   }
   const body = await apiRequest(flags, `/v1/projects/${encodeURIComponent(project)}/deploy`, {
     method: 'POST',
