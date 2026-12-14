@@ -17,6 +17,7 @@ const {
 const { createTemplateCommands } = require('../lib/template-commands');
 const { createCheckpointCommands } = require('../lib/checkpoint-commands');
 const { sourceWorkspaceForBuildDir } = require('../lib/deploy-source-snapshot');
+const { checkForUpdate } = require('../lib/update-check');
 const { createRealtimeV2Commands } = require('../lib/realtime-v2-commands');
 const { createGithubCommands } = require('../lib/github-commands');
 const { createProjectCommand } = require('../lib/project-create');
@@ -133,6 +134,9 @@ function loadTemplatesPackage() {
   return require('../vendor/templates');
 }
 
+// Runs alongside the command; the notice is printed to stderr after it finishes.
+const pendingUpdateNotice = checkForUpdate({ currentVersion: require('../package.json').version });
+
 main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   if (process.argv.slice(2).some((argument) => argument === '--json' || argument.startsWith('--json='))) {
@@ -147,6 +151,9 @@ main().catch((error) => {
     console.error(`joripspace: ${message}`);
   }
   process.exitCode = Number.isInteger(error?.exitCode) ? error.exitCode : 1;
+}).finally(async () => {
+  const notice = await pendingUpdateNotice;
+  if (notice) console.error(`\n${notice}`);
 });
 
 async function main() {
