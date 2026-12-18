@@ -1,162 +1,206 @@
 # JoripSpace CLI
 
-## What's new in 0.10.0
+Use `joripspace` to connect a local folder to a JoripSpace project, check deployments, and manage databases and files. Run commands in a terminal or give a coding agent access to the CLI on its own machine.
 
-- Use `joripspace status --all --issues-only` to list projects with issues and `joripspace doctor` to check which project your working directory is linked to.
-- Review changes and deployment targets with `joripspace diff` and `joripspace deploy --dry-run`, then check the deployed project with `joripspace verify`.
-- Restore a database to a point in time, export a database, download storage files, and create, download and verify ZIP backups.
-- Fixed an issue where files saved via `env.STORAGE` in a Worker were missing from `joripspace storage list`.
-
-## Approval links in 0.8.0
-
-CLI 0.8.0 uses browser approval links for new connections. Existing valid CLI logins and MCP OAuth sessions are reused. Only the server retains code APIs for previously released clients.
-
-For a new connection, run:
-
-```sh
-joripspace login --no-open --json --cwd PROJECT_ROOT
-```
-
-The CLI checks server support and emits an `approval_pending` JSON event to **stderr** containing a five-minute `approval_url` and `next_action`. Show that link to the user and keep the same process running. The user signs in, checks the account and approves; no code is copied. Interactive `login` opens the browser unless `--no-open` is set. With `--json`, the CLI prints the link without opening a browser. The CLI then stores the credential and writes one final JSON result to **stdout** with `status`, `next_action` and, when a project is selected, `next_command`. Never print credentials or the private polling secret; that secret stays in process memory.
-
-Current CLI login uses approval links only. Unsupported servers and errors stop login without switching authentication methods. Existing valid logins are reused. The server retains old code APIs only for previously released clients.
-
-MCP uses the existing `start_login` to issue approval links and check them with `request_id` in the same initialized MCP session. Follow status, next_action, next_tool and interval; after connection call start_project_session without tokens. No code entry is required.
-
-
-**JoripSpace — Build and deploy web apps with AI agents. Powered by Cosmosfarm.**
-
-The official command-line client for JoripSpace. Connect a project, deploy your app, and manage its database, files, Secrets, and realtime services from your terminal or coding agent.
-
-The CLI runs on Windows, macOS, and Linux with **Node.js 18 or later and npm**. It runs directly in Node.js, so you do not need a TypeScript compiler or native build tools to install it.
-
-[Website](https://joripspace.com) · [Documentation](https://joripspace.com/en/docs/) · [CLI reference](https://joripspace.com/en/docs/cli/) · [GitHub](https://github.com/JoripSpace/joripspace-cli) · [Support](mailto:support@cosmosfarm.com)
+[CLI reference](https://joripspace.com/en/docs/cli/) · [Agent workflows](https://joripspace.com/en/docs/agent-workflows/) · [GitHub](https://github.com/JoripSpace/joripspace-cli) · [What's new](#update-history) · [Support](#support)
 
 ## Install and update
 
-Install the CLI, then check the version your terminal runs:
+You need Node.js 18 or later and npm on Windows, macOS, or Linux. Use the same command to install or update the CLI.
 
 ```sh
 npm install -g @joripspace/cli@latest
 joripspace --version
 ```
 
-To update an existing installation, run the same install command again. Global installations do not update automatically. You can check the latest published version with:
-
-```sh
-npm view @joripspace/cli@latest version
-```
-
-If the version stays the same after an update, your terminal may still be using an older installation. Check its location with `Get-Command joripspace -All` in PowerShell or `command -v joripspace` on macOS and Linux. For an npm installation, `npm root -g` shows the directory containing `@joripspace/cli/bin/joripspace.js`, which you can run with Node.
-
-You can also run the CLI without a global installation:
-
-```sh
-npx -y @joripspace/cli@latest --help
-npx -y @joripspace/cli@latest start PROJECT --json
-```
-
-This selects the latest published npm release. Replace `PROJECT` with your existing project name. Installing the package does not log you in or change your project settings.
+To try the CLI without installing it globally, run `npx -y @joripspace/cli@latest --help`. For the examples below, replace `PROJECT` with a project name from `joripspace projects`.
 
 ## Connect a project
 
-Open your project folder and run:
+Sign in and choose a project. Keep the terminal open while you review the account and approve the connection in your browser.
 
 ```sh
 joripspace login
 joripspace projects
-joripspace start PROJECT --json
 ```
 
-The login command opens an approval link in your browser. Sign in if needed, check the account and approve the connection. Keep the command running until it confirms the connection, then run `start` for the selected project. For an agent, use `login --no-open --json`; the pending approval link is emitted to stderr.
+If you need a new project, see [Create a project](#create-a-project). For an existing project, choose **one** of the following starting points.
 
-`start` connects an existing project. It also prepares the project instructions for your agent and synchronizes source files when required by the connection. To create a project first, see [Create a project](#create-a-project) below.
+| Where you're starting | Command | What happens |
+| --- | --- | --- |
+| A new machine or agent VM | `joripspace project pull --project PROJECT --cwd EMPTY_FOLDER --json` | Retrieves the project in an empty folder outside an existing Git checkout. |
+| An existing project folder | `joripspace start PROJECT --json` | Connects the folder and prepares instructions. This can also synchronize source files. |
+| A connected folder with local edits | `joripspace start PROJECT --guide-only --json` | Refreshes instructions and the project marker without synchronizing app source. |
 
-To work in another folder, add `--cwd`. Quote paths that contain spaces:
+Run the following checks **inside the project folder**. If you used `project pull`, first change into the folder you selected.
 
 ```sh
-joripspace start my-app --cwd "my project" --json
-joripspace get --cwd "my project" --json
+joripspace get --json
+joripspace doctor --json
 ```
 
-Without `--cwd`, the CLI uses the current folder and searches its parent folders for a project connection. The connected project name is recorded in `.joripspace/project`.
+Check the project name before you make changes. The CLI looks for `.joripspace/project` in the current folder and its parents. Use a separate folder per project. Pass `--cwd "path to project"` to select a folder from elsewhere.
 
 ## Work with a coding agent
 
-Use an agent that can run terminal commands, edit files, and access the network. You can send it this prompt after replacing `PROJECT` with your project name:
+Give the agent a terminal, network access and a workspace. For a first inspection, try this prompt.
 
-```text
-Help me get started with JoripSpace project "PROJECT".
-1. Install or update the official CLI with npm install -g @joripspace/cli@latest.
-   Compare the version that actually runs with the latest version on npm.
-   If an older executable is still selected, find and use the updated npm CLI.
-2. Run joripspace start PROJECT --json and read its onboarding guide
-   and the project instruction files to complete the connection.
-3. Review the existing project and explain the next steps for my task.
-```
+> List my JoripSpace projects and show me which ones have issues. For PROJECT, check the workspace connection, current deployment and errors from the last hour. Summarize what you found. Ask me before changing files, restoring data or deploying.
 
-If approval is needed, run the returned login_command, show its approval_url and wait for the connected result, then run resume_command. No code entry is required:
+### Sign in from a VM
 
 ```sh
 joripspace login --no-open --json
-joripspace start PROJECT --json
 ```
 
-The CLI connection works without a plugin or MCP setup. If you also use MCP, its client has a separate sign-in process. Reuse a saved CLI login or complete the CLI connection flow when switching between them. See the [MCP connection guide](https://joripspace.com/en/docs/mcp/) for client setup and tool details.
+1. Watch stderr for the `approval_pending` event. Show the user its `approval_url`. The link expires in five minutes.
+2. Keep the same process running while the user signs in and approves the connection in their browser.
+3. Read the final JSON result from stdout. If `start` requested authentication, run the returned `resume_command` after login succeeds.
 
-### Project instructions
+Reuse a valid login. Keep tokens and the private polling secret out of chat and logs. The CLI works independently of MCP. If your agent also uses MCP, follow the [MCP connection guide](https://joripspace.com/en/docs/mcp/) for that session.
 
-`start` retrieves the current guide from the project server and writes it into a marked JoripSpace section in `AGENTS.md`. New files place `User instructions` first, followed by `JoripSpace managed instructions`. Existing user content is preserved, and `CLAUDE.md` keeps a reference to `AGENTS.md`.
+### Read instructions and JSON results
 
-Your agent can use the returned guide immediately. If it does not load project files automatically, ask it to read the listed files in the current conversation. No agent restart is needed for this workflow.
+`start` updates the managed section of `AGENTS.md` and the reference in `CLAUDE.md`. Keep your own instructions outside the managed section. After a refresh, have the agent reread the files listed in `onboarding.read_files`.
 
-The guide explains how to find relevant CLI help, MCP tools, and task guidance as needed. You do not have to copy every command option into your project instructions. The [task workflows](https://joripspace.com/en/docs/agent-workflows/) show how to use these tools for deployment, database changes, service connections, and reports.
+- Use `--json` for noninteractive commands. Parse stdout separately from stderr and check the exit code. Login can emit progress on stderr before it succeeds.
+- Read `onboarding.instructions` for the project guide. If authentication is required, look in `error.details.onboarding` for the login and resume commands.
+- For tools that accept an argument array, run `invocation.command` in `invocation.cwd` with `invocation.args` followed by your CLI arguments. This keeps paths with spaces intact.
 
-## Repeatable app deployment
+## Monitor projects
 
-For a direct-deployment project, build the app and identify the bundled Worker entrypoint and assets.
-For example, when the output is `dist/worker.js`, deploy the output directory:
+```sh
+joripspace status --all --issues-only --json
+joripspace status --project PROJECT --json
+joripspace events --project PROJECT --since 1h --event-type error --json
+```
+
+The first command lists projects that need attention. If it returns a `next_cursor`, pass that value with `--cursor` on the same command to continue. Use `status --all` for a full overview. If a status result has `partial: true`, inspect `errors` to see which checks failed.
+
+## Deploy and verify
+
+For a GitHub-connected project, follow its configured branch or release workflow. For a direct deployment, work in the connected project folder. The example assumes your build produces `dist/worker.js`. Use your project's build command and output paths.
+
+### Check before deploying
+
+```sh
+joripspace deploy --help
+joripspace diff --project PROJECT --json
+```
+
+**Confirm that the help lists `--dry-run` before continuing.** Older versions can ignore the flag and deploy the app. See [Troubleshooting](#troubleshooting) if it's missing.
+
+`diff` checks the current deployment against the recorded deployment ID. Use Git to review local edits. If the remote deployment has changed, review it before building.
 
 ```sh
 npm run build
-joripspace deploy --cwd . --dir dist --entrypoint worker.js --label "Update app" --json
+joripspace deploy --dry-run --project PROJECT --dir dist --entrypoint worker.js --label "Check build" --json
 ```
 
-The entrypoint is relative to `--dir`. Select the output directory even when `dist` is ignored at the project root;
-do not remove credential ignore rules or upload an unbundled source that imports excluded `node_modules`.
-Record the verified command in the app's `package.json` so subsequent deployments reuse it:
+The entrypoint is relative to `--dir`. Check the file count and resolve any validation errors. Keep credentials out of the build. To save a reusable deployment script in `package.json`, use `deploy --prepare` separately from `--dry-run`.
 
-```json
-{
-  "scripts": {
-    "build": "node build.mjs",
-    "joripspace:deploy": "npm run build && npx --yes @joripspace/cli@latest deploy --cwd . --dir \"dist\" --entrypoint \"worker.js\""
-  }
-}
-```
+### Publish a reviewed build
 
-Merge this into the existing scripts, preserving custom commands and using the actual build output paths.
-When deployment is requested, run `npm run joripspace:deploy -- --label "Describe the change"`.
-The build must succeed before upload. Check deployment status and the production root and changed routes afterward.
-GitHub-connected projects use their configured workflow and trigger instead of this direct-deployment script.
-
-The source tree also implements `deploy --prepare --dir dist --entrypoint worker.js --json`, which validates
-the built output and saves that script without deploying. This option is available in 0.7.0 and later; check the executing
-CLI's `deploy --help` before using it. Existing published CLIs can use the manual script above.
-
-## Refresh guidance without changing app source
-
-In CLI 0.9.0 and later, use the guide-only option to retrieve current instructions from the project server:
+The following command deploys the app. Replace `DEPLOYMENT_ID` with the ID you reviewed. If another deployment goes live first, the server rejects this request. For the first deployment of an empty project, use `--base-deployment none`.
 
 ```sh
-joripspace start PROJECT --guide-only --json
+joripspace deploy --project PROJECT --dir dist --entrypoint worker.js --base-deployment DEPLOYMENT_ID --label "Update app" --json
 ```
 
-This updates only the JoripSpace managed block in `AGENTS.md`, the `CLAUDE.md` import and the canonical project marker. User instructions, notes and examples outside the managed block are preserved. It does not synchronize application source, restore deployments or migrate legacy files. A normal `start` can synchronize source, so use `--guide-only` when you only need to refresh instructions.
+Check the deployment and test the routes you changed. Replace `/api/health` with a route your app serves.
 
-Authenticated MCP clients use `prepare_project_workspace` with `guide_only: true` for the same server-managed instructions. The legacy `/onboarding.md` URL is not used for refresh. An older CLI needs a one-time upgrade to use `--guide-only`; later guide content changes require only a server update and a project guide refresh.
+```sh
+joripspace deployments --project PROJECT --json
+joripspace verify --project PROJECT --path /api/health --json
+```
 
-The guide tells agents to check for updates at the start of each new task, when resuming a session or compacted context, at major phase transitions during long-running work and immediately before deployment. These checks are performed by the agent during its work; they are not background polling or server pushes. After an update, the agent rereads `AGENTS.md` and continues to follow the preserved user instructions.
+If the connection dropped during upload, inspect the deployment history before retrying. The server may already have completed the deployment.
+
+## Back up a database or storage
+
+Choose the data you need. Each command creates a backup and downloads a ZIP file. Use a new filename in a private folder outside the project.
+
+```sh
+joripspace db export --project PROJECT --out database.zip --json
+joripspace storage pull --project PROJECT --out storage.zip --json
+```
+
+To download an existing backup, find its ID first. Use `--cursor` to continue through a long list.
+
+```sh
+joripspace backup list --project PROJECT --json
+joripspace backup download --project PROJECT --backup BACKUP_ID --out backup.zip --json
+```
+
+The CLI refuses to overwrite an existing file. It checks the download size and verifies the SHA-256 digest when the server supplies one.
+
+## Restore a database to a point in time
+
+Replace `TIMESTAMP` with an ISO 8601 date and time including the time zone, such as `2026-12-18T09:30:00+09:00`. Choose a time inside the project's recovery window. This first command checks availability without changing the database.
+
+```sh
+joripspace db restore-point --project PROJECT --timestamp TIMESTAMP --json
+```
+
+**Restoring replaces the entire database.** It leaves deployed code and storage files unchanged. Confirm the project, timestamp and time zone with the owner before proceeding. Use the same project name in both flags.
+
+```sh
+joripspace db restore --project PROJECT --timestamp TIMESTAMP --confirm-project PROJECT --json
+```
+
+After the restore completes, run `joripspace db check --project PROJECT --json` and verify the affected records in your app.
+
+## Create a project
+
+To create a new Free project, run `joripspace create --name my-app --json` first. It returns all three required agreements
+in English with the Korean web originals. Login is verified with the server before any agreements are shown;
+missing or revoked credentials stop creation. Agents must present the agreements faithfully in the user's language
+and obtain explicit consent before rerunning with `--agree-noncommercial --agree-billing --agree-retention --json`. Interactive
+terminals ask each agreement separately. `--yes` cannot replace consent. Web/server name restrictions and uniqueness
+checks apply. Creation does not link or change local project source; use `start` separately when requested.
+
+## Project Secrets
+
+For a random session key, run the following commands. An existing active value is preserved.
+
+```sh
+joripspace secret generate --project PROJECT --name SESSION_SECRET --json
+joripspace secret list --project PROJECT --json
+```
+
+For a provider-issued key, let the user enter it directly. Replace `SECRET_NAME` with the required key name.
+
+```sh
+joripspace secret list --project PROJECT --name SECRET_NAME --json
+```
+
+Share the returned `secret_management_url` with the user. After they save the value, repeat the command. For a replacement, compare `updated_at` with the original `secret_entry.previous_updated_at`. Test the feature that uses the key. The `active` status only confirms registration.
+
+For automation, pipe the exact value from a trusted secret manager to `joripspace secret set --project PROJECT --name SECRET_NAME --value-stdin --json`. Input accepts 1–5120 UTF-8 bytes and preserves whitespace, including trailing newlines. Keep values out of command arguments, chat, logs and project files. Delete a key from the project's Secrets page.
+
+## Saved logins
+
+The CLI stores credentials in Windows Credential Manager, macOS Keychain or Linux Secret Service when available. A saved OS login works across folders under the same OS account.
+
+On a VM without a credential store, check the login result. `project-env-fallback` means the token is stored in that project's `.env.joripspace`. Exclude this file from Git, deployments and checkpoints. If a credential store write or verification fails, login stops. Run `login` again when the store is available to migrate a project-file token.
+
+For automation, inject `JORIPSPACE_API_TOKEN` and its matching `JORIPSPACE_API_URL` into the process environment. The default endpoint is `https://api.joripspace.com`. The CLI ignores the app's ordinary `.env` file for authentication.
+
+### Revoke an exposed connection token
+
+Run `joripspace tokens current` to check the ID without displaying the value. To disable that token on the server, run `joripspace tokens revoke --current`. This ends sessions that use the token, including any shared MCP sessions. Sign in again with `joripspace login`.
+
+For an older connection, verify the target ID and use `joripspace tokens revoke --token-id TOKEN_ID` from another valid connection on the same account. To remove local credentials only, run `joripspace logout`. Removing a shared OS login affects other folders using it.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| A command or flag is missing | Compare `joripspace --version` with `npm view @joripspace/cli@latest version`. Run the install command again to update. |
+| Your shell still runs an older CLI | Use `Get-Command joripspace -All` in PowerShell or `command -v joripspace` on macOS and Linux to find the executable. |
+| Login appears to be waiting on a VM | Read stderr for the approval link. Keep the process alive until approval finishes. |
+| The folder points to the wrong project | Check `.joripspace/project`, including parent folders. Run `joripspace doctor --project PROJECT --json` in the intended folder. |
+| Your deployment was rejected after another deployment | Run `joripspace diff --project PROJECT --json` and review the new deployment before retrying. |
 
 ## Find a command
 
@@ -188,132 +232,51 @@ joripspace report --help
 | Report a problem or suggest an improvement | `report`, `feedback` |
 | Identify or revoke a connection token | `tokens current`, `tokens revoke` |
 
-Before using `deploy --dry-run`, run `joripspace deploy --help` and confirm it lists `--dry-run`. Older versions may ignore the flag and deploy the app.
-
-The [CLI reference](https://joripspace.com/en/docs/cli/) covers the command groups and common options. GitHub source synchronization and template Git history features also require Git.
-
 ## Report a problem or suggest an improvement
 
-Use `report` while connected to the relevant project. Choose `problem` for a general issue, `bug` for a defect, or `feedback` for an improvement idea:
+Review the report before sending. Remove credentials, personal information and private source code. The CLI includes its version, Node.js version and operating system automatically.
 
 ```sh
 joripspace report --project PROJECT --category bug --summary "Deployment status is incorrect" --details "Steps to reproduce the issue" --json
 joripspace feedback --project PROJECT --summary "Add deployment history filters" --expected "Search by label" --json
 ```
 
-A summary is required. You can add context with `--details`, describe the desired and current behavior with `--expected` and `--actual`, or include an error code with `--error-code`. CLI, Node.js, and OS information is attached automatically.
+Save the returned `report_id`. If the connection drops, check whether the report arrived before sending it again. For more options, run `joripspace report --help`.
 
-Review the content before sending and leave out credentials, personal data, and private source code. If you are working with an agent, ask it to submit the report when you are ready. A successful response includes the report ID, `report_id`. If the response is interrupted, the report may already have been received, so avoid sending the same report repeatedly.
+## Update history
 
-`feedback` is a CLI 0.8.0 wrapper for `report --category feedback`. It shares the same options, authentication, submission and response. Use `feedback --help` for details. Older CLIs can use `report --category feedback`, available since 0.6.1. MCP agents also submit feedback through the CLI.
+### 0.10.1
 
-## Revoke an exposed connection token
+Updated this README with setup instructions for agent VMs, deployment checks, ZIP downloads and database recovery. CLI behavior is unchanged from 0.10.0.
 
-If a connection token has been exposed, you can disable it on the server. First check its ID, then revoke the current token:
+### 0.10.0
 
-```sh
-joripspace tokens current
-joripspace tokens revoke --current
-```
+- Inspect projects with `status --all --issues-only`, `doctor` and time-filtered events.
+- Retrieve a project in an empty folder, compare deployments and check a build before deploying. Verify the result afterward.
+- Check database integrity, restore to a selected time and download database or storage backups.
+- Fixed missing entries in `storage list` for files written by Workers through `env.STORAGE`.
 
-`tokens current` shows the ID without revealing the token value. Revoking the token ends the current connection and any MCP sessions using the same token. Run `joripspace login` to approve a new connection.
-
-To revoke a token from an older connection, sign in with another valid token in the same account and specify the exact ID:
-
-```sh
-joripspace tokens revoke --token-id TOKEN_ID
-```
-
-Check the target ID before running the command. You can also disable tokens on the API token page in your web profile. These CLI commands are available in 0.6.1 and later. `logout` removes a saved local login; it does not revoke the server token.
-
-## Saved logins
-
-The CLI saves new logins in Windows Credential Manager, macOS Keychain, or Linux Secret Service when available. You can reuse that login across project folders under the same OS account. The project's Git-ignored `.env.joripspace` then contains only connection details such as the API URL, account ID, and connection source. An ordinary application `.env` file is not used for CLI authentication.
-
-If an OS credential store is unavailable before saving, the CLI stores the token in the selected project's `.env.joripspace` instead. This fallback is used only for that project. Keep the file out of Git, deployments, and checkpoints. The login response identifies the storage method as `os-credential-store` or `project-env-fallback`.
-
-If an OS credential write or verification fails, login stops without creating a file fallback. Once the store is available, running `login` can move an existing project-file token into it and remove the token from the file.
-
-`logout` removes the saved token entries in the current project file and the matching OS credential when available. Because an OS login is shared, removing it also affects other folders that use it. Other legacy folders and credentials supplied through environment variables are separate. A later OS login can be reused across folders, including folders where you previously logged out.
-
-For automation, supply `JORIPSPACE_API_TOKEN` and its matching `JORIPSPACE_API_URL` through the process environment. The default API address is `https://api.joripspace.com`; `--api-url` can select another endpoint. Existing project markers, `--project`, environment authentication, and legacy credential migration remain supported.
-
-## Project Secrets
-
-If your app needs a random value, such as a session signing key, generate one without displaying it:
-
-```sh
-joripspace secret generate --name SESSION_SECRET --json
-joripspace secret list --json
-```
-
-An existing active value is preserved. For a key issued by an external provider, use `secret set --name API_KEY --value-stdin --json`, or its alias, `secret update`. Pass the exact value through standard input rather than command arguments, chat, logs, source, or temporary project files. Input must be 1–5120 UTF-8 bytes; whitespace and newlines are preserved. Secret values are never returned.
-
-### Let the user enter a value
-
-When the user needs to supply a value, prepare a link for the required key:
-
-```sh
-joripspace secret list --project PROJECT --name SECRET_NAME --json
-```
-
-This reads the registered key metadata without creating or changing a value. Show the returned `secret_management_url` as a clickable link and explain what the value is needed for. The page opens with the key selected and the value field focused. The user enters the value and selects **Save**, or **Update** when replacing an existing value. Values do not belong in chat or URLs. Do not generate a placeholder for a value the user must supply.
-
-After the user confirms saving, run the same command again. Confirm that the key is registered; for a replacement, require `updated_at` to be newer than the initial `secret_entry.previous_updated_at`. Then test the feature that uses the value. The API's `active` status means the key is registered; it does not prove the application is using it or that an external service connection works.
-
-`secret_entry.verify_with` supplies CLI arguments and the existing MCP `list_secrets` call for this check. MCP accepts the same optional `name` argument. Keep the initial replacement timestamp until verification is complete.
-
-The Secret page also provides **Change** and **Delete** for each key. Change opens that key's value field; deletion requires confirmation. Secret deletion remains a web operation. All changes require project access and a valid, non-reserved key name.
-
-## Create a project
-
-To create a new Free project, run `joripspace create --name my-app --json` first. It returns all three required agreements
-in English with the Korean web originals. Login is verified with the server before any agreements are shown;
-missing or revoked credentials stop creation. Agents must present the agreements faithfully in the user's language
-and obtain explicit consent before rerunning with `--agree-noncommercial --agree-billing --agree-retention --json`. Interactive
-terminals ask each agreement separately. `--yes` cannot replace consent. Web/server name restrictions and uniqueness
-checks apply. Creation does not link or change local project source; use `start` separately when requested.
-
-## JSON output and agent integrations
-
-Add `--json` for structured output without browser launch or interactive prompts. Successful results go to stdout, and errors go to stderr. Existing result fields and exit codes `0`, `1`, and `2` are preserved. The shared agent guide is English; CLI notices and prompts follow the OS locale, using Korean for `ko` and English otherwise. JSON field names and error codes remain unchanged. Agreement payloads retain the English text and Korean originals so agents can explain them in your conversation language.
-
-The `onboarding` object provides `schema_version`, `instructions`, `read_files`, `invocation`, and `commands`. When authentication is required, `error.details.onboarding` contains login and resume steps; the full project guide is retrieved after authentication.
-
-For tools that accept a command and argument list, run `invocation.command`, append CLI arguments after `invocation.args`, and use `invocation.cwd` as the working folder. With an npm installation, this runs Node with the absolute JavaScript entrypoint. The `executable`, `login_command`, `resume_command`, and `install_command` fields remain available for existing integrations. In PowerShell, use `&` before a quoted executable path.
-
-If an interactive connection cannot open a browser, open the printed URL yourself. Interactive `start` uses Windows `cmd.exe`, macOS `open`, or Linux `xdg-open` for that step.
-
-## What's new in 0.6.1
-
-- Submit improvement suggestions with `report --category feedback` and read the dedicated `report --help`.
-- Identify the current connection token and revoke exposed tokens with `tokens current` and `tokens revoke`.
-- Keep user instructions separate from the managed JoripSpace section in `AGENTS.md`, with existing user content preserved.
-- The onboarding guide now asks your coding agent to check the running CLI version against npm, use the CLI when available, and keep CLI and MCP logins separate.
-- Find current command options and task guidance as needed, with links to the public CLI, MCP, and workflow documentation.
+See [npm versions](https://www.npmjs.com/package/@joripspace/cli?activeTab=versions) for the full publication history.
 
 ## Development and package verification
 
-This repository works independently of the platform repository and runs without a compilation step. To check the source and package:
+From a checkout of [joripspace-cli](https://github.com/JoripSpace/joripspace-cli), run the following checks. The CLI runs directly in Node.js.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
 npm test
 npm run test:package
+npm pack --dry-run
 ```
 
-The package's `prepack` check validates metadata, JavaScript syntax, the Node shebang, and executable permissions. There are no installation lifecycle hooks.
+The package test builds a tarball and checks its contents, licenses, installation, command arguments, output and exit codes against a local mock API. It also tests credential reuse, cancellation and paths containing spaces or Korean characters. Set `JORIPSPACE_BASELINE_CLI` to another CLI's `bin/joripspace.js` to compare versions.
 
-`test:package` builds a tarball in `.artifacts/` and checks its contents, hashes, licenses, and permissions. It then verifies clean installation, npx, npm exec, arguments, output, exit codes, working folders, cancellation, and saved login reuse against a local mock API. Temporary test folders include paths with spaces and Korean characters. Production projects and real user credentials are not used.
+See the [release guide](https://github.com/JoripSpace/joripspace-cli/blob/main/docs/release.md) for local publishing and registry verification.
 
-Set `JORIPSPACE_BASELINE_CLI` to an original `bin/joripspace.js` to compare against that CLI. Otherwise, comparisons use this repository's source. To try the tarball before publishing:
+## Support
 
-```sh
-npm exec --yes --package="/absolute/path/joripspace-cli-VERSION.tgz" -- joripspace --help
-```
-
-Replace `VERSION` with the tarball version. On Windows, use a path such as `C:/path/to/joripspace-cli-VERSION.tgz`. See the [release guide](https://github.com/JoripSpace/joripspace-cli/blob/main/docs/release.md) for the local publishing procedure. Package checks and npm publishing run locally; this repository does not use GitHub Actions for them.
+For help with a project, see the [documentation](https://joripspace.com/en/docs/) or email [support@cosmosfarm.com](mailto:support@cosmosfarm.com). For issues in the CLI source, open a [GitHub issue](https://github.com/JoripSpace/joripspace-cli/issues).
 
 ## License
 
@@ -324,10 +287,3 @@ Copyright (c) 2026 Cosmosfarm Software
 Use of the JoripSpace cloud service is subject to separate service terms and pricing plans. Platform server, administration, and infrastructure code are not included in this CLI distribution. Included Worker examples are public customer templates.
 
 Third-party dependencies retain their original licenses and copyrights. See [Third-party notices](THIRD_PARTY_NOTICES.md) for the preserved license texts.
-
-## Support
-
-- Documentation: [CLI reference](https://joripspace.com/en/docs/cli/) · [MCP connection and tools](https://joripspace.com/en/docs/mcp/) · [Task workflows](https://joripspace.com/en/docs/agent-workflows/)
-- Platform problems and suggestions: use `joripspace report` from a connected project.
-- CLI repository issues: [GitHub Issues](https://github.com/JoripSpace/joripspace-cli/issues)
-- Email: [support@cosmosfarm.com](mailto:support@cosmosfarm.com)
