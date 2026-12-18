@@ -99,13 +99,14 @@ jobs:
           // Cloudflare's production bundler may annotate nested function names with
           // __name(). Keep the generated standalone Node script compatible with it.
           const __name = (value) => value;
+          // Bundlers rewrite dynamic imports inside serialized functions, so load modules statically here.
+          import { readFile } from 'node:fs/promises';
 ${publishScript}
           JORIPSPACE_SCRIPT
 `;
 }
 
 async function inlineTemplatePublishMain() {
-  const { readFile } = await import('node:fs/promises');
   const audience = 'https://api.joripspace.com/v1/template-publish/github';
   const templateId = requiredEnv('JORIPSPACE_TEMPLATE_ID');
   const apiUrl = requiredEnv('JORIPSPACE_API_URL').replace(/\/+$/, '');

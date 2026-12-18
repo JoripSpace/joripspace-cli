@@ -97,7 +97,7 @@ test('actual agent documents and CLI/public instructions deliver current develop
       'env.DB',
       'env.STORAGE',
       'realtime-v2 docs',
-      '/_joripspace/realtime?room=main',
+      'The legacy /_joripspace/realtime endpoint is retired',
       'mail connect',
       'mail status',
       'mail test',
@@ -126,6 +126,24 @@ test('detailed Secret and recovery rules cannot reintroduce duplicate approval o
     text,
     /제가 직접 확인하고 진행할까요|one-time Secret-work consent|how to paste it back|Ask the user for the MCP\/CLI connection token|prefer MCP automatically/
   );
+});
+
+test('template onboarding follows the selected start path through setup and verification', () => {
+  const managed = core.projectAgentsFile();
+  const choice = managed.indexOf('Present option 0');
+  const empty = managed.indexOf(core.EMPTY_PROJECT_SETUP_GUIDANCE);
+  const install = managed.indexOf('Use install-template', empty);
+  const setup = managed.indexOf(core.TEMPLATE_SETUP_GUIDANCE_LINES[0], install);
+  const database = managed.indexOf('Installation copies files and does not initialize the project DB', setup);
+  assert.ok(choice >= 0 && choice < empty && empty < install && install < setup && setup < database);
+
+  const mcp = core.CODEX_MCP_ONBOARDING_LINES.join('\n');
+  for (const text of [managed, core.projectAgentGuidance().instructions, mcp]) {
+    for (const rule of [core.EMPTY_PROJECT_SETUP_GUIDANCE, ...core.TEMPLATE_SETUP_GUIDANCE_LINES]) {
+      assert.ok(text.includes(rule));
+    }
+    assert.doesNotMatch(text, /continue without a template unless/i);
+  }
 });
 
 

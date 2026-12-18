@@ -87,6 +87,75 @@ async function fixture(handler) {
   };
 }
 
+test('database restore requires a matching project and zoned timestamp before sending a mutation', async (t) => {
+  const timestamp = '2026-12-17T15:00:00+09:00';
+  const f = await fixture((request) => {
+    if (request.url.includes('/database/')) {
+      return { body: { project_id: 'demo', requested_at: timestamp, available: true, database_restored: true } };
+    }
+  });
+  t.after(() => f.close());
+  const flags = ['--project', 'demo', '--api-url', f.url, '--token', 'synthetic-token'];
+  for (const extra of [
+    ['--timestamp', timestamp],
+    ['--timestamp', timestamp, '--confirm-project', 'other'],
+    ['--timestamp', '2026-12-17T15:00', '--confirm-project', 'demo'],
+  ]) {
+    assert.notEqual((await f.run(['db', 'restore', ...flags, ...extra])).code, 0);
+  }
+  assert.equal(f.calls.length, 0);
+  const point = await f.run(['db', 'restore-point', ...flags, '--timestamp', timestamp]);
+  assert.equal(point.code, 0, point.stderr);
+  assert.equal(f.calls[0].url, '/v1/projects/demo/database/restore-point?timestamp=' + encodeURIComponent(timestamp));
+  const restore = await f.run(['db', 'restore', ...flags, '--timestamp', timestamp, '--confirm-project', 'demo']);
+  assert.equal(restore.code, 0, restore.stderr);
+  assert.deepEqual(JSON.parse(f.calls[1].body), { timestamp, confirm_project: 'demo' });
+});
+
+test('status --all isolates partial failures and excludes raw log and mail data', async (t) => {
+  const f = await fixture((request) => {
+    if (request.url === '/v1/me/projects') {
+      return { body: { projects: ['demo', 'second'].map(project_slug => ({ project_slug, status: 'active' })) } };
+    }
+    if (request.url.endsWith('/second/crons')) return { status: 403, body: { error: { code: 'denied' } } };
+    return { body: {
+      deployments: [{ status: 'success', deployment_id: 'latest' }],
+      events: [{ status: 500, error_message: 'private-data' }],
+      totals: { d1_storage_bytes: 123 }, domains: [], crons: [],
+      mail: { configured: true, from_email: 'private-data' },
+    } };
+  });
+  t.after(() => f.close());
+  const result = await f.run(['status', '--all', '--api-url', f.url, '--token', 'synthetic-token']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /private-data/);
+  const { projects, partial } = JSON.parse(result.stdout);
+  assert.equal(partial, true);
+  assert.deepEqual(projects.map(item => item.project_id), ['demo', 'second']);
+  assert.equal(projects[0].partial, false);
+  assert.equal(projects[1].errors.crons, 'denied');
+  assert.equal(projects[1].usage.d1_storage_bytes, 123);
+});
+
+test('project pull restores the latest successful source after a failed deploy and refuses a nonempty folder', async (t) => {
+  const f = await fixture((request) => {
+    if (request.url.endsWith('/deployments?limit=1')) return { body: { deployments: [{ status: 'failed' }] } };
+    if (request.url.endsWith('/deployments/latest/source')) {
+      return { body: { deployment_id: 'good', files: { 'worker.js': 'original' } } };
+    }
+  });
+  t.after(() => f.close());
+  const args = ['project', 'pull', '--project', 'demo', '--api-url', f.url, '--token', 'synthetic-token'];
+  const result = await f.run(args);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).context.source_sync.deployment_id, 'good');
+  const file = path.join(f.a, 'worker.js');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
+  fs.writeFileSync(file, 'local');
+  assert.notEqual((await f.run(args)).code, 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'local');
+});
+
 test('one approval login is reused by fresh CLI processes and other folders with source-bound metadata', async () => {
   const f = await fixture();
   try {

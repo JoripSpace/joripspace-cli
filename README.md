@@ -1,5 +1,12 @@
 # JoripSpace CLI
 
+## What's new in 0.10.0
+
+- Use `joripspace status --all --issues-only` to list projects with issues and `joripspace doctor` to check which project your working directory is linked to.
+- Review changes and deployment targets with `joripspace diff` and `joripspace deploy --dry-run`, then check the deployed project with `joripspace verify`.
+- Restore a database to a point in time, export a database, download storage files, and create, download and verify ZIP backups.
+- Fixed an issue where files saved via `env.STORAGE` in a Worker were missing from `joripspace storage list`.
+
 ## Approval links in 0.8.0
 
 CLI 0.8.0 uses browser approval links for new connections. Existing valid CLI logins and MCP OAuth sessions are reused. Only the server retains code APIs for previously released clients.

@@ -20,7 +20,7 @@ function buildGithubWorkflow({
     triggerType === 'release'
       ? `  release:\n    types:\n      - published`
       : `  push:\n    branches:\n      - ${JSON.stringify(String(triggerRef || branch))}\n  workflow_dispatch:`;
-  return `# joripspace-workflow-version: 11
+  return `# joripspace-workflow-version: 12
 name: JoripSpace Deploy ${JSON.stringify(`(${connectionId})`)}
 
 on:
@@ -120,7 +120,8 @@ const GITHUB_DEPLOY_SCRIPT = [
   "  } finally {",
   "    await file.close();",
   "  }",
-  "  await api(create.complete_url, { method: 'POST', token: oidcToken, json: {} });",
+  "  // Keep the request open until processing finishes; background processing is cut off shortly after a response.",
+  "  await api(`${create.complete_url}?wait=ready`, { method: 'POST', token: oidcToken, json: {} });",
   "  const deployPath = `/v1/projects/${encodeURIComponent(projectId)}/checkpoints/${encodeURIComponent(create.checkpoint_id)}/deploy`;",
   "  for (let attempt = 1; attempt <= 150; attempt += 1) {",
   "    const deployToken = await requestOidcToken();",

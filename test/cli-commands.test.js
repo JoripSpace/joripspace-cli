@@ -634,6 +634,38 @@ test('ordinary requests use 25 seconds while deployments and project provisionin
   }
 });
 
+test('dry-run only calls the check route and keeps the guarded deployment URL compatible', async () => {
+  const { root, workspace } = fixture();
+  const source = path.join(root, 'worker.js');
+  fs.writeFileSync(source, 'export default {};');
+  const calls = [];
+  const api = await apiServer((request) => {
+    calls.push([request.url, request.headers['x-joripspace-base-deployment']]);
+    return {
+      body: request.url.endsWith('/check')
+        ? { dry_run: true }
+        : { deployment_id: 'dep-1', status: 'success' },
+    };
+  });
+  try {
+    writeConnection(workspace, api.url);
+    const deploy = (...flags) =>
+      runCli(['deploy', '--cwd', workspace, '--source', source, '--label', 'Check', '--json', ...flags]);
+    assert.equal((await deploy('--dry-run', '--prepare')).code, 1);
+    assert.equal(JSON.parse((await deploy('--dry-run')).stdout).dry_run, true);
+    assert.equal((await deploy()).code, 0);
+    assert.equal((await deploy('--dry-run')).code, 0);
+    assert.deepEqual(calls, [
+      ['/v1/projects/demo/deploy/check', undefined],
+      ['/v1/projects/demo/deploy', undefined],
+      ['/v1/projects/demo/deploy/check', 'dep-1'],
+    ]);
+  } finally {
+    await api.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('inline source and file mappings use canonical project paths', async () => {
   const { root, workspace } = fixture();
   const source = path.join(root, 'worker.js');
@@ -1361,6 +1393,33 @@ test('large deploy automatically switches to the verified chunked archive transp
     assert.ok(uploadedBytes > 0);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('deployment pull records the restored ID for diff only after a successful write', async () => {
+  const { root, workspace } = fixture();
+  let id = 'dep_first';
+  const api = await apiServer((request) => {
+    const url = new URL(request.url, 'http://localhost');
+    if (url.pathname.endsWith('/diff')) return { body: { base: url.searchParams.get('base_deployment_id') } };
+    if (url.pathname.endsWith('/source')) {
+      return { body: { deployment_id: id, files: { 'worker.js': id } } };
+    }
+    return { status: 404, body: {} };
+  });
+  try {
+    writeConnection(workspace, api.url);
+    const run = (...args) => runCli([...args, '--cwd', workspace, '--json']);
+    assert.equal((await run('deployment', 'pull')).code, 0);
+    assert.equal(JSON.parse((await run('diff')).stdout).base, id);
+    id = 'dep_next';
+    assert.equal((await run('deployment', 'pull')).code, 1);
+    assert.equal(JSON.parse((await run('diff')).stdout).base, 'dep_first');
+    assert.equal((await run('deployment', 'pull', '--force')).code, 0);
+    assert.equal(JSON.parse((await run('diff')).stdout).base, id);
+  } finally {
+    await api.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

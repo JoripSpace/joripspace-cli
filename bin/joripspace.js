@@ -51,7 +51,8 @@ const approvalLogin = createApprovalLogin({
   ),
 });
 const login = createLoginCommand({ ensureProjectEnvIgnored, projectWorkspaceDir, stringFlag, normalizeCredentialApiUrl, unauthenticatedApiBaseUrl, normalizeConnectToken, saveBrowserConnectToken, resolveConnection, approvalLogin });
-const { legacyCredentialSessionConnection, readProjectMarker } = require('../lib/start');
+const { legacyCredentialSessionConnection, readProjectMarker, resolveProjectRoot } = require('../lib/start');
+const { projectStatus } = require('../lib/project-status');
 const { buildTemplateDeployRequest, listTemplates } = loadTemplatesPackage();
 const templateCommands = createTemplateCommands({
   listTemplates,
@@ -81,6 +82,7 @@ const remoteCommands = createRemoteCommands({
   writeTextAtomically,
 });
 const checkpointCommands = createCheckpointCommands({
+  projectOperations,
   apiRequest,
   arrayFlag,
   assertDeployableProjectPath,
@@ -156,6 +158,17 @@ main().catch((error) => {
   if (notice) console.error(`\n${notice}`);
 });
 
+function projectOperations(flags) {
+  return require('../lib/agent-operations').operations(flags, {
+    projectWorkspaceDir,
+    requireProjectId,
+    projectAuth,
+    apiRequest,
+    output,
+    stringFlag,
+  });
+}
+
 async function main() {
   const { command, rest, flags } = parseArgs(process.argv.slice(2));
 
@@ -184,7 +197,16 @@ async function main() {
     return;
   }
 
+  if (flags['dry-run'] !== undefined && (command !== 'deploy' || flags.prepare ||
+      (flags['dry-run'] !== true && flags['dry-run'] !== 'true'))) {
+    throw new Error('Use deploy --dry-run without --prepare');
+  }
   switch (command) {
+    case 'doctor':
+    case 'backup':
+    case 'diff':
+    case 'verify':
+      return projectOperations(flags).run(command, rest[0]);
     case 'version':
       console.log(require('../package.json').version);
       return;
@@ -200,6 +222,40 @@ async function main() {
     case 'projects':
       await listMyProjects(flags);
       return;
+    case 'status': {
+      const all = flags.all === true;
+      if (rest.length || (flags.all !== undefined && (!all || flags.project || flags['project-id']))) {
+        throw new Error('Use status --project PROJECT or status --all.');
+      }
+      if (flags['issues-only'] !== undefined) {
+        if (!all || flags['issues-only'] !== true) throw new Error('Use status --all --issues-only.');
+        const cursor = stringFlag(flags,'cursor');
+        const query = new URLSearchParams({issues_only:'true'});
+        if (cursor) query.set('cursor',cursor);
+        const result = await apiRequest(flags,'/v1/me/projects?'+query,{method:'GET',...projectAuth(flags)});
+        if (!('inspected' in result)) throw new Error('Issue filtering is unavailable on this server.');
+        output(flags,result,value=>console.log(JSON.stringify(value,null,2)));
+        return;
+      }
+      const project = all ? null : requireProjectId(flags);
+      const auth = projectAuth(flags);
+      const result = await projectStatus(project, (url) => apiRequest(flags, url, { method: 'GET', ...auth }));
+      output(flags, result, (value) => console.log(JSON.stringify(value, null, 2)));
+      return;
+    }
+    case 'project': {
+      const cwd = stringFlag(flags, 'cwd');
+      const project = stringFlag(flags, 'project');
+      if (rest.length !== 1 || rest[0] !== 'pull' || !cwd || !project || flags['guide-only']) {
+        throw new Error('Use project pull --project PROJECT --cwd EMPTY_FOLDER.');
+      }
+      fs.mkdirSync(cwd, { recursive: true });
+      if (fs.readdirSync(cwd).length || resolveProjectRoot(cwd, 'git') !== path.resolve(cwd)) {
+        throw new Error('Choose an empty folder outside an existing Git checkout.');
+      }
+      await startProjectCommand([], flags, { pull: true });
+      return;
+    }
     case 'billing-projects':
       webOnlyCommand(message('Billing projects', '결제 프로젝트'));
       return;
@@ -228,9 +284,12 @@ async function main() {
       await reportAgentIssue({ ...flags, category: 'feedback' });
       return;
     case 'db':
+      if (rest[0] === 'check') return projectOperations(flags).run(command,rest[0]);
+      if (rest[0] === 'export') return projectOperations(flags).run(command, rest[0]);
       await dbCommand(rest, flags);
       return;
     case 'storage':
+      if (rest[0] === 'pull') return projectOperations(flags).run(command, rest[0]);
       await storageCommand(rest, flags);
       return;
     case 'deploy':
@@ -609,6 +668,33 @@ async function dbCommand(rest, flags) {
   const subcommand = rest[0] || 'schema';
   const project = requireProjectId(flags);
 
+  if (subcommand === 'restore-point' || subcommand === 'restore') {
+    const timestamp = stringFlag(flags, 'timestamp');
+    if (!timestamp || !/(Z|[+-]\d\d:\d\d)$/.test(timestamp) || !Number.isFinite(Date.parse(timestamp))) {
+      throw new Error('Pass --timestamp with an ISO date, time and time zone.');
+    }
+    const base = `/v1/projects/${encodeURIComponent(project)}/database`;
+    const restore = subcommand === 'restore';
+    if (restore && (rest.length !== 1 || stringFlag(flags, 'confirm-project') !== project)) {
+      throw new Error('Restoring replaces the entire database. Confirm the selected time and pass --confirm-project PROJECT.');
+    }
+    const body = restore
+      ? await apiRequest(flags, `${base}/restore`, {
+          method: 'POST',
+          ...projectAuth(flags),
+          timeoutMs: 120000,
+          body: { timestamp, confirm_project: project },
+        })
+      : await apiRequest(flags, `${base}/restore-point?timestamp=${encodeURIComponent(timestamp)}`, {
+          method: 'GET',
+          ...projectAuth(flags),
+        });
+    output(flags, body, (value) => {
+      console.log(`${value.project_id}\t${value.requested_at}\t${restore ? 'restored' : 'available'}`);
+    });
+    return;
+  }
+
   if (subcommand === 'schema') {
     const body = await apiRequest(flags, `/v1/projects/${encodeURIComponent(project)}/db/schema`, {
       method: 'GET',
@@ -785,24 +871,31 @@ async function deployCode(flags, options = {}) {
     archiveReason = error.message;
   }
   // Build output deployments keep the connected project's original source.
-  const sourceWorkspace = sourceWorkspaceForBuildDir(
-    projectWorkspaceDir(flags),
-    stringFlag(flags, 'dir')
-  );
+  const sourceWorkspace = sourceWorkspaceForBuildDir(projectWorkspaceDir(flags), stringFlag(flags, 'dir'));
+  const ops = projectOperations(flags);
+  const baseId = ops.baseId();
+  const dryRun = booleanFlag(flags, 'dry-run');
   if (!deployPayload || sourceWorkspace) {
-    return checkpointCommands.deployArchive(
+    const value = await checkpointCommands.deployArchive(
       flags,
       project,
       label,
       archiveReason || 'original source snapshot',
-      { ...options, sourceWorkspace }
+      { ...options, sourceWorkspace, dryRun, baseId }
     );
+    if (!dryRun) ops.record(value?.deployment_id);
+    return value;
   }
-  const body = await apiRequest(flags, `/v1/projects/${encodeURIComponent(project)}/deploy`, {
-    method: 'POST',
-    ...projectAuth(flags),
-    body: { ...deployPayload, label },
-  });
+  const body = await apiRequest(
+    flags,
+    `/v1/projects/${encodeURIComponent(project)}/deploy` + (dryRun ? '/check' : ''),
+    { baseId, method: 'POST', ...projectAuth(flags), body: { ...deployPayload, label } }
+  );
+  if (dryRun) {
+    output(flags, body, (v) => console.log(JSON.stringify(v, null, 2)));
+    return body;
+  }
+  ops.record(body.deployment_id);
 
   if (options.output !== false) {
     output(flags, body, (value) => {
@@ -878,6 +971,11 @@ async function listRuntimeEvents(flags) {
   const params = new URLSearchParams();
   const eventType = stringFlag(flags, 'event-type') || stringFlag(flags, 'event_type');
   const limit = positiveIntegerFlag(flags, 'limit');
+  if (flags.since !== undefined) {
+    const since = stringFlag(flags, 'since');
+    if (!/^[1-9]\d{0,6}[mhd]$/.test(since)) throw new Error('Use --since 30m, 1h or 7d');
+    params.set('since',since);
+  }
   if (eventType) {
     params.set('event_type', eventType);
   }
@@ -1164,6 +1262,7 @@ async function deleteProject(flags) {
 async function apiRequest(flags, apiPath, options) {
   const apiUrl = trimTrailingSlash(options.apiBaseUrl || apiBaseUrl(flags));
   const headers = {
+    ...(options.baseId ? {'X-Joripspace-Base-Deployment':options.baseId}:{}),
     ...(options.apiToken ? { Authorization: `Bearer ${options.apiToken}` } : {}),
     ...(options.adminToken ? { 'X-Joripspace-Admin-Token': options.adminToken } : {}),
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
@@ -1209,6 +1308,7 @@ async function apiRequest(flags, apiPath, options) {
   } finally {
     clearTimeout(timer);
   }
+  if(response.ok&&options.binary)return response;
   const text = await response.text();
   const body = text ? parseJson(text) : {};
 

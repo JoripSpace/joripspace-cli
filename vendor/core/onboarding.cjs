@@ -1,4 +1,13 @@
-const { JORIPSPACE_TOOL_SELECTION_LINES, JORIPSPACE_CLI_GUIDE, JORIPSPACE_NPM_ONBOARDING_DOCUMENT } = require('./cli-onboarding.cjs');
+const {
+  JORIPSPACE_LOGIN_GUIDANCE,
+  JORIPSPACE_TOOL_SELECTION_LINES,
+  JORIPSPACE_CLI_GUIDE,
+  JORIPSPACE_NPM_ONBOARDING_DOCUMENT,
+  DEPLOYMENT_STORAGE_RECOVERY_LINES,
+  PUBLIC_STATIC_ASSET_CACHE_LINES,
+  EMPTY_PROJECT_SETUP_GUIDANCE,
+  TEMPLATE_SETUP_GUIDANCE_LINES,
+} = require('./cli-onboarding.cjs');
 const { buildGithubWorkflow, projectGithubActionsTemplateFile } = require('./github-workflow.cjs');
 const { templateGithubActionsPublishFile } = require('./template-publish-workflow.cjs');
 
@@ -15,7 +24,7 @@ const JORIPSPACE_ONBOARDING_GITIGNORE_ENTRIES = [
   '.joripspace/local-backups/',
 ];
 const JORIPSPACE_ONBOARDING_GITIGNORE_REMOVALS = ['.joripspace/agent-session.json'];
-const JORIPSPACE_AGENT_GUIDE_UPDATED_AT = '2026-11-05T11:51:09Z';
+const JORIPSPACE_AGENT_GUIDE_UPDATED_AT = '2026-11-24T15:28:14Z';
 const JORIPSPACE_WORKFLOW_POLICY = Object.freeze({
   target: 'joripspace',
   guide_required: true,
@@ -194,7 +203,7 @@ const CODEX_MCP_ONBOARDING_LINES = [
   '- First check whether JoripSpace MCP tools are visible in the current agent session, then check the current working folder.',
   '- Without an authenticated MCP transport session, do not call project tools. Reuse client OAuth authentication or complete start_login approval in the initialized MCP session; never ask the user for an API token.',
   '- Never use an empty string, dummy value, environment bearer token, browser cookie, localStorage value, profile page value, or settings file value as a connect_token.',
-  '- Reuse existing valid CLI logins and authenticated MCP sessions without a new approval. New CLI connections use login --no-open --json: show approval_url from stderr, keep the process running, and follow the final stdout next_action/next_command. No code entry is required. For MCP initialize the transport, retain Mcp-Session-Id, and call start_login without arguments; show approval_url, then respect interval and call start_login with the returned request_id in the same session until connected. Continue with start_project_session without token arguments. Pending means wait; denial, expiry and errors must not switch flows or create duplicate approvals. Never request or expose a token; do not browse around or inspect browser storage. The server alone retains old code APIs for already released clients; current clients never fall back to a code flow.',
+  `- ${JORIPSPACE_LOGIN_GUIDANCE}`,
   '- Do not ask for email, password, Google app password, SMTP password, personal API key, or payment key in chat.',
   '- If deploy_code, deploy_checkpoint, or rollback_deployment returns deployment_state_unknown, call list_deployments before any retry. If a new successful deployment exists, verify it and do not redeploy. Otherwise retry the same deployment tool at most once.',
   '- Do not restart the connection flow for a deployment timeout. Restart connection only for connection_required, invalid_token, or another explicit authentication error.',
@@ -207,9 +216,10 @@ const CODEX_MCP_ONBOARDING_LINES = [
   '- If onboarding.template_choice.status is auto_selected_existing_project, option 0 is already selected because the project has an existing GitHub source or deployment baseline. Do not show a template table and do not ask new-service questions such as the service name, description, or features. After synchronization or restoration, immediately perform the task already requested by the user; if no task was requested, ask only what they want to work on in the existing project.',
   '- If the embedded template_choice status says retry_required_before_service_questions, retry start_project_session once with the same project in the authenticated MCP transport session, without token arguments. Do not report that templates are unavailable and silently skip the choice.',
   '- Only when onboarding.template_choice.status is required_before_service_questions, show option 0 as "Start without a template" and show the embedded selectable templates in a Markdown table. Wait for the user choice; templates are optional.',
-  '- When the user selects a template, run the installed JoripSpace CLI absolute path with `install-template --template TEMPLATE_SLUG --project PROJECT_ID --dir .` without putting any token in the command and without `--force`. Inspect the installed files and complete the required template setup below before continuing the normal service questions and customization. If files collide, overwrite nothing; continue without a template unless the user explicitly approves an overwrite retry.',
+  `- ${EMPTY_PROJECT_SETUP_GUIDANCE}`,
+  '- When the user selects a template and any required installation mode, use the installed JoripSpace CLI with the installation arguments in the managed guide. Keep tokens out of the command and require explicit overwrite approval before using `--force`.',
+  ...TEMPLATE_SETUP_GUIDANCE_LINES.map((line) => `- ${line}`),
   "- After installing a selected template and before service questions or customization, inspect its code, documentation, configuration, and schema or migration files to determine whether it uses env.DB. When it uses DB, setting up the required project DB is mandatory: call describe_db first, compare the existing schema with the template's actual queries, review tables, indexes, and seed data for compatibility, apply only the required compatible changes with run_db_migration, then verify the resulting schema with describe_db and relevant reads with query_db. Do not merely copy SQL files, expose a public migration route, deploy, or report the template ready while required DB setup is incomplete. If a safe compatible migration cannot be determined, stop and report the specific schema or data conflict instead of guessing, dropping existing data, or resetting the DB.",
-  '- Reuse existing valid CLI logins and authenticated MCP sessions without a new approval. New CLI connections use login --no-open --json: show approval_url from stderr, keep the process running, and follow the final stdout next_action/next_command. No code entry is required. For MCP initialize the transport, retain Mcp-Session-Id, and call start_login without arguments; show approval_url, then respect interval and call start_login with the returned request_id in the same session until connected. Continue with start_project_session without token arguments. Pending means wait; denial, expiry and errors must not switch flows or create duplicate approvals. Never request or expose a token; do not browse around or inspect browser storage. The server alone retains old code APIs for already released clients; current clients never fall back to a code flow.',
   '- Only for a completely new project whose template_choice.status is required_before_service_questions, after the optional template choice collect only the missing service requirements in a single combined service-brief question: name, purpose, required features, login, and integrations. Skip values already provided by the user; follow up only when a missing answer blocks the requested work. Apply the shared framework and deployment rules.',
   '- When both existing work and a service description are absent, ask once for the company or service, required content, and desired mood. Keep the resulting project brief in the application source only when it is useful to the project.',
   '- Before deployment, verify the project connection, source entrypoint, relevant checks available in the current environment, and target URL. If runtime source imports package dependencies, run the project build and deploy the generated bundled Worker entrypoint such as dist/worker.js; never deploy an unbundled source entrypoint that depends on node_modules. Direct MCP deployment of Worker-compatible source does not require Node.js or Git.',
@@ -240,7 +250,6 @@ const SECRET_RULE_LINES = [
   '- Keep provider Secret values out of chat, screenshots, shell commands, clipboard history, local files, tool summaries, and logs. If the browser environment cannot transfer a value without exposing it, or if reauthentication, MFA, CAPTCHA, credential reveal, or other user-only verification is required, stop at that exact visible step and ask the user to complete only that step in the browser. Continue automatically after the user confirms completion.',
   '- After browser-assisted registration, call list_secrets and report only the binding name and registration status. Never repeat, reveal, compare, or summarize the Secret value.',
   '- Prefer the OS credential store for local JoripSpace CLI tokens. If it is unavailable before writing, login uses the ignored project-local `.env.joripspace`; logout removes that saved token. Never duplicate the value in JSON, TOML, source, another session file, or MCP client configuration. The shared project identity is the one-line `.joripspace/project` slug.',
-  '- Reuse existing valid CLI logins and authenticated MCP sessions without a new approval. New CLI connections use login --no-open --json: show approval_url from stderr, keep the process running, and follow the final stdout next_action/next_command. No code entry is required. For MCP initialize the transport, retain Mcp-Session-Id, and call start_login without arguments; show approval_url, then respect interval and call start_login with the returned request_id in the same session until connected. Continue with start_project_session without token arguments. Pending means wait; denial, expiry and errors must not switch flows or create duplicate approvals. Never request or expose a token; do not browse around or inspect browser storage. The server alone retains old code APIs for already released clients; current clients never fall back to a code flow.',
   '- Secret names must match [_A-Z][_A-Z0-9]* and be at most 128 characters. DB, STORAGE, PROJECT_ID and names beginning JORIPSPACE_, CF_, or CLOUDFLARE_ are reserved and must not be used.',
   '- A project supports at most 60 active secrets, and each value must be 1-5,120 UTF-8 bytes. Use clear uppercase names such as TOSS_PAYMENTS_SECRET_KEY, TOSS_PAYMENTS_BILLING_SECRET_KEY, DODO_PAYMENTS_API_KEY, SOLAPI_API_KEY, or SOLAPI_API_SECRET.',
   '- For app-internal random values such as session signing, CSRF protection, encryption, or test secrets, prefer CLI secret generate --name NAME --json; use generate_project_secret when the CLI cannot run. Both generate and store the value without exposing it and preserve an existing active binding. Do not ask the user to enter a random value.',
@@ -256,24 +265,29 @@ const SECRET_RULE_LINES = [
 
 const PAYMENT_PROVIDER_GUIDANCE_LINES = [
   'Payment Provider Guidance:',
-  '- If the user wants payment features, explain the payment type first in plain language and send the correct JoripSpace partner signup link.',
+  '- If the user wants payment features, explain the payment type first in plain language. In the explanation, include only the JoripSpace partner signup link for the requested payment type. Use provider documentation internally during implementation.',
   '- 결제 연동을 쓰려면 안내된 링크로 가입해 주세요. 해당 링크로 가입해야 JoripSpace 연동 개발과 서비스 이용을 진행할 수 있습니다.',
   '- 토스페이먼츠 일반결제와 빌링결제(정기결제)는 아래 조립스페이스 온보딩 링크로 가입해야 가입비가 면제되고 조립스페이스에서 이용할 수 있습니다. 토스페이먼츠 홈페이지에서 직접 가입하도록 안내하지 말고, 필요한 결제 유형을 확인한 뒤 해당 온보딩 링크로 가입하도록 안내하세요.',
   '- 토스페이먼츠 - 일반결제: 국내 카드, 간편결제, 계좌이체 같은 1회 결제에 사용합니다. 가입 링크: https://onboarding.tosspayments.com/registration/entry/funnelmoa?utm_source=funnelmoa&utm_medium=hosting',
   '- 토스페이먼츠 - 빌링결제(정기결제): 정기결제, 구독, 자동결제처럼 고객 카드를 등록하고 반복 청구할 때 사용합니다. 가입 링크: https://onboarding.tosspayments.com/registration/entry/funnelmoa_bill?utm_source=funnelmoa_bill&utm_medium=hosting',
-  '- 런모아 - 헤드리스 쇼핑몰: 추천 링크 https://runmoa.com/?special_referral=joripspace.com 로 가입하면 무료 포인트가 제공되어 결제 카드를 등록하지 않고 이용할 수 있습니다. 일반 가입은 결제 카드 등록이 필수입니다.',
+  '- 런모아 - 헤드리스 쇼핑몰: PG 심사 없이 쇼핑몰 결제를 바로 시작하려는 경우 추천합니다. 전용 가입 링크 https://runmoa.com/?special_referral=joripspace.com 로 가입하면 무료 포인트가 제공되어 결제 카드를 등록하지 않고 이용할 수 있습니다. 일반 가입은 결제 카드 등록이 필수입니다.',
   '- 런모아 연동 개발 전에는 https://api-docs.runmoa.ai/ 의 최신 문서를 직접 확인합니다.',
   '- 도도 페이먼츠 - 글로벌 SaaS 결제: 해외 고객 대상 SaaS 구독, 디지털 상품, 글로벌 카드 결제에 사용합니다. 가입 링크: https://app.dodopayments.com/partners/POhKqoePmZ/signup',
   '- If provider credentials are not ready, build a safe payment_pending flow and explain that real payment activation needs provider signup, keys stored as project secrets, and server-side webhook verification.',
 ];
 
 const REALTIME_DEVELOPMENT_RULE_LINES = [
-  '- Realtime runtime: never use a Worker-global Map or Set of WebSocket connections for cross-instance broadcast. Worker instances do not share memory; a successful DB write does not push a message to sockets on another instance. Use the platform-managed /_joripspace/realtime endpoint.',
-  '- Realtime conversation routing: administrator and customer sessions for one conversation must connect to the same project, room, and resource_type (chat for chat). Do not split rooms by administrator/customer role. Use an opaque, unguessable conversation id for each private conversation; room=main is a public demo only.',
-  '- Realtime authorization: check login and conversation membership in the app before revealing the room id. Platform project isolation is not per-customer conversation authorization. Use same-origin WebSocket URLs and never put credentials or personal information in them.',
-  '- Realtime delivery: after the socket opens, send JSON { id, type, data } with a stable id per logical message; parse incoming JSON and render its data. Writing directly to D1 does not trigger platform broadcast. Do not report delivery merely because the sender UI updated or the DB write succeeded.',
-  '- Realtime reconnect: reconnect closed sockets with bounded backoff, fetch paginated managed room history to recover missed messages, and merge history with live events by message id. Reuse the same id when retrying a message and do not create a second history store.',
+  '- Realtime runtime: never use a Worker-global Map or Set of WebSocket connections for cross-instance broadcast. Worker instances do not share memory; a successful DB write does not push a message to sockets on another instance. Use platform realtime v2 at /_joripspace/v2/realtime through the JoripSpace realtime SDK. The legacy /_joripspace/realtime (v1) endpoint is retired and returns 410.',
+  '- Realtime conversation routing: administrator and customer sessions for one conversation must connect to the same project and room. Do not split rooms by administrator/customer role. Create one opaque, unguessable room per private conversation from the app server; never put private conversations in a shared room.',
+  '- Realtime authorization: check login and conversation membership in the app server before issuing an access token with accessToken(room, { subject, session }). Platform project isolation is not per-customer conversation authorization. Grant publish, search, or delete only when the app allows it, and never put tokens or personal information in URLs or localStorage.',
+  '- Realtime delivery: publish { id, type, data } with a stable id per logical message (create it once with messageId() and reuse it on retry), from the app server with realtime.publish or from the browser client when its token grants publish. Writing directly to D1 does not trigger platform broadcast. Do not report delivery merely because the sender UI updated or the DB write succeeded.',
+  '- Realtime reconnect: use the SDK RealtimeClient, which reconnects with bounded backoff and recovers missed messages from managed history by seq; apply events idempotently and merge history with live events by message id. Do not create a second history store.',
   '- Realtime acceptance: before reporting completion, test two independent administrator/customer sessions for bidirectional receipt, reconnect and missed-message recovery without duplicates, and isolation from another room. If these checks cannot run, report them as unverified rather than claiming realtime delivery works.',
+];
+
+const PROJECT_PUBLIC_CACHE_LINES = [
+  '- JoripSpace Workers Cache is opt-in for public, reusable GET or HEAD responses with explicit Cache-Control: public and a positive max-age or s-maxage. Keep authenticated, personalized, and private responses on Cache-Control: private, no-store. Use the same policy for mutable responses outside the public static asset and HTML guidance below.',
+  ...PUBLIC_STATIC_ASSET_CACHE_LINES.map(line => `- ${line}`),
 ];
 
 const PROJECT_CAPABILITY_LINES = [
@@ -290,15 +304,14 @@ const PROJECT_CAPABILITY_LINES = [
   '- DB-backed features should consider the full operating loop by default: create, list with pagination, view detail, update, delete/archive, validation, empty states, and safe admin controls unless the user explicitly scopes them out.',
   '- Database point-in-time restore is an owner-only, high-risk action in the JoripSpace web Backup and restore tab. It saves the current point first and validates foreign keys and integrity after restoring. Do not attempt it through project-agent MCP or CLI tools.',
   '- Storage: app code can use env.STORAGE for uploads, generated files, and private downloads. For agent-side file checks or one-off file operations, use MCP storage tools or CLI storage commands.',
-  '- Public cache: JoripSpace safely bypasses Workers Cache unless a GET or HEAD response explicitly sets Cache-Control: public with a positive max-age or s-maxage. Use that only for public, reusable files or responses. Keep authenticated, personalized, private, or mutable responses on Cache-Control: private, no-store.',
-  '- Realtime: when the user asks to implement realtime chat, use /_joripspace/realtime?room=main and the platform-managed SQLite history/search flow by default. JoripSpace stores accepted message history, preserves room ordering, maintains FTS5 search, and records project usage automatically without asking the user to choose Cloudflare, Durable Object, or FTS5.',
+  ...PROJECT_PUBLIC_CACHE_LINES,
+  '- Realtime: when the user asks to implement realtime chat or live updates, use JoripSpace realtime v2 (/_joripspace/v2/realtime) with the JoripSpace realtime SDK by default and read manual://realtime/v2 (CLI: realtime-v2 docs). Check realtime-v2 status and activate it only for the requested project. JoripSpace stores accepted message history, preserves room ordering, provides history and search, and records project usage automatically without asking the user to choose Cloudflare, Durable Object, or FTS5.',
   ...REALTIME_DEVELOPMENT_RULE_LINES,
-  '- Realtime storage policy: new accepted messages use application-level plaintext plain_v2 JSON in the managed room SQLite store. Legacy encrypted_v1 rows remain readable and migrate compatibly while the legacy encryption key remains available.',
   '- Realtime data placement: never create a D1 messages/chat_history table for platform realtime history. Keep only room lists, membership, permissions, and other ordinary service records in env.DB; keep attachments in env.STORAGE.',
-  '- Realtime privacy: use opaque, unguessable room ids for private rooms, verify membership in the app before revealing a room id, and pass only an app-local opaque user id in the user query parameter. Do not put email, phone, name, or message content in room ids or URLs.',
-  '- Realtime history: read a room page from /_joripspace/realtime/rooms/{room}/messages?limit=50&before={cursor}. Do not implement a second history store or a custom Durable Object in generated app code.',
-  '- Realtime search: search the same room endpoint with search={query}, limit, and before. Search uses managed Unicode token search; do not add LIKE %query% scans or a second search index in env.DB.',
-  '- Realtime usage: duplicate message ids and retried usage event ids are idempotent. FTS5 reads/writes count as SQLite usage, search is not a message send, and compatibility migration work is not a new message send. All usage is attributed to the resolved immutable internal project id.',
+  '- Realtime privacy: create opaque, unguessable rooms on the app server, verify membership before issuing an access token, and use opaque internal ids for subject and session. Do not put email, phone, name, message content, or tokens in room names or URLs.',
+  '- Realtime history: the browser RealtimeClient recovers missed messages automatically; server code can page history with realtime.history(room, { before, limit }) and must keep reading while a cursor is returned. Do not implement a second history store or a custom Durable Object in generated app code.',
+  '- Realtime search: use the same history API with search={query}; the access token needs search permission. Search uses managed Unicode token search; do not add LIKE %query% scans or a second search index in env.DB.',
+  '- Realtime usage: reusing the same message id for a retry resolves to the existing message without another charge. All usage is attributed to the resolved immutable internal project id.',
   '- Project mail: when the user asks to connect email sending, prefer CLI mail connect; use MCP connect_mail when the CLI cannot run. If it returns smtp_setup_available, send the user to the returned JoripSpace mail tab URL and have them enter the SMTP host, port, security mode, username, password or API key, and sender address in the web UI. Never ask them to paste SMTP credentials into chat. If it returns browser_google_consent_required, return the JoripSpace mail connection start URL. Wait for the user to approve or save the connection in the browser, then call get_mail_status and send_test_mail. Do not modify project source or implement a separate mail integration.',
   '- Explain these to ordinary users as 서버, DB, 스토리지, and 실시간. Use implementation names only when code or technical debugging requires them.',
 ];
@@ -306,10 +319,10 @@ const PROJECT_CAPABILITY_LINES = [
 const PROJECT_PLAN_LIMIT_LINES = [
   'Project Plans And Limits:',
   '- Project traffic and platform features are limited by the saved JoripSpace project plan.',
-  '- Free: server/API requests 10,000 per month, storage 100MB, DB 50MB, realtime messages 1,000, realtime concurrent connections 5, and no custom domains.',
-  '- Starter: server/API requests 100,000 per month, storage 1GB, DB 250MB, realtime messages 100,000, realtime concurrent connections 50, and 1 custom domain by default.',
-  '- Pro: server/API requests 300,000 per month, storage 3GB, DB 750MB, realtime messages 300,000, realtime concurrent connections 150, and 1 custom domain by default.',
-  '- Business: server/API requests 1,000,000 per month, storage 10GB, DB 2.5GB, realtime messages 1,000,000, realtime concurrent connections 500, and 1 custom domain by default.',
+  '- Free: server/API requests 100,000 per month, storage 1GB, DB 100MB, realtime messages 50,000, realtime concurrent connections 20, and no custom domains.',
+  '- Starter: server/API requests 300,000 per month, storage 3GB, DB 500MB, realtime messages 200,000, realtime concurrent connections 100, and 1 custom domain by default.',
+  '- Pro: server/API requests 1,000,000 per month, storage 10GB, DB 1GB, realtime messages 500,000, realtime concurrent connections 300, and 1 custom domain by default.',
+  '- Business: server/API requests 3,000,000 per month, storage 30GB, DB 3GB, realtime messages 1,000,000, realtime concurrent connections 1,000, and 1 custom domain by default.',
   '- If included usage is exceeded, JoripSpace blocks extra runtime traffic without surprise overage billing and shows the block page with quota_blocked.',
   '- Unlimited metered usage is OFF by default. On Starter, Pro, and Business, if unlimited metered usage is enabled, quota overage is not blocked and usage continues to be recorded in the billing ledger.',
   '- Monthly overage budget is optional. If the budget is empty, it means no budget cap. If a budget is set, overage is allowed only until the projected monthly amount reaches that cap.',
@@ -402,7 +415,7 @@ const AGENT_OPERATING_RULE_LINES = [
   '- Public pricing page copy is product-approved content. Do not rename, paraphrase, reorder, or otherwise improve plan names, subtitles, benefits, prices, units, descriptions, or CTA text unless the user explicitly requests that exact change. When a pricing copy change is requested, update SSR, browser rendering, documentation, and release checks together.',
   '- JoripSpace execution order: prefer the installed CLI, or install/update it when the environment supports it, even when MCP tools are active. Use onboarding.invocation from CLI start. Use MCP only when CLI installation or execution is unavailable; do not move credentials between configurations.',
   '- MCP-only setup and deploy do not require Node.js or Git. Follow the local tool readiness rules: check and report both tools during onboarding, but install only a missing tool that the current project path actually requires and only after explicit user approval. Never ask the beginner to run npm or git commands.',
-  '- Reuse existing valid CLI logins and authenticated MCP sessions without a new approval. New CLI connections use login --no-open --json: show approval_url from stderr, keep the process running, and follow the final stdout next_action/next_command. No code entry is required. For MCP initialize the transport, retain Mcp-Session-Id, and call start_login without arguments; show approval_url, then respect interval and call start_login with the returned request_id in the same session until connected. Continue with start_project_session without token arguments. Pending means wait; denial, expiry and errors must not switch flows or create duplicate approvals. Never request or expose a token; do not browse around or inspect browser storage. The server alone retains old code APIs for already released clients; current clients never fall back to a code flow.',
+  `- ${JORIPSPACE_LOGIN_GUIDANCE}`,
   '- Legacy scripts that execute .joripspace/*.mjs helpers are conditional compatibility only. New `start` connection setup does not generate them. A verified joripspace:deploy script that builds the app and invokes the current CLI is a supported deployment entrypoint, not a legacy helper. Prepare it only during authorized app implementation or deployment, never merely to link or refresh a workspace.',
   '- Use the installed CLI for checkpoint, restore, pull, and archive deployment when MCP is unavailable or inline transport is unsuitable. Node.js readiness is determined only by the project build itself or an explicitly requested legacy helper workflow.',
   '- When MCP is unavailable, use the installed JoripSpace CLI absolute path returned by start. Use its `deploy --dir` command for generated bundles, large files, or large multi-file projects. Do not require an app restart or project-local helper. The current npm CLI needs Node.js 18+; use supported MCP capabilities when that runtime is unavailable, and do not ask the user to choose or run the command.',
@@ -464,7 +477,6 @@ const AFTER_CONNECTION_RULE_LINES = [
   ...JORIPSPACE_TOOL_SELECTION_LINES,
   '- If focused searches still return no relevant direct match, use only applicable general fallback guidance and ask at most three short business questions. If the knowledge service fails, continue with the built-in JoripSpace guide and explain only when the failure blocks the task.',
   '- Do not stop with only "yes, it is possible" or a capability checklist.',
-  '- Reuse existing valid CLI logins and authenticated MCP sessions without a new approval. New CLI connections use login --no-open --json: show approval_url from stderr, keep the process running, and follow the final stdout next_action/next_command. No code entry is required. For MCP initialize the transport, retain Mcp-Session-Id, and call start_login without arguments; show approval_url, then respect interval and call start_login with the returned request_id in the same session until connected. Continue with start_project_session without token arguments. Pending means wait; denial, expiry and errors must not switch flows or create duplicate approvals. Never request or expose a token; do not browse around or inspect browser storage. The server alone retains old code APIs for already released clients; current clients never fall back to a code flow.',
   '- The user does not need to say "onboarding". After connection succeeds, continue into project selection, workspace file writing, and the first service questions automatically.',
   '- When the CLI cannot be installed or executed, prefer a single start_project_session tool call for the MCP fallback. It combines session lookup, project choice handling, workspace file instructions, and first questions.',
   '- If an MCP response includes workspace_setup.files, apply its write_policy and local_file_operations in the current working folder before replying. Treat AGENTS.md as a managed-block merge, never as a whole-file replacement; preserve existing user instructions and unrelated file content.',
@@ -590,10 +602,8 @@ const REQUIRED_ONBOARDING_MARKERS = [
   'run_db_migration',
   'env.DB',
   'env.STORAGE',
-  '/_joripspace/realtime',
-  'plaintext plain_v2 JSON',
-  'duplicate message ids and retried usage event ids are idempotent',
-  'compatibility migration work is not a new message send',
+  '/_joripspace/v2/realtime',
+  'manual://realtime/v2',
   'installed JoripSpace CLI absolute path',
   'Legacy .joripspace/*.mjs helpers are conditional compatibility only',
   'one-line `.joripspace/project` slug',
@@ -850,8 +860,8 @@ const CAPABILITIES = {
   },
   realtime: {
     available: true,
-    app_code: 'Use /_joripspace/realtime?room=main from browser code. Accepted history and Unicode FTS5 search are managed by the platform; page or search /_joripspace/realtime/rooms/{room}/messages.',
-    agent_path: 'No extra binding or custom Durable Object is required. Never create a D1 chat-history table for platform realtime.',
+    app_code: 'Use realtime v2 (/_joripspace/v2/realtime) with the JoripSpace realtime SDK: the app server issues access tokens and the browser RealtimeClient connects. History and search are managed by the platform. Read manual://realtime/v2.',
+    agent_path: 'Check realtime-v2 status and activate it only for the requested project. No custom Durable Object is required. Never create a D1 chat-history table for platform realtime.',
     user_words: '실시간 기능 사용 가능'
   },
   plan_limits: {
@@ -864,38 +874,38 @@ const CAPABILITIES = {
     quota_error: 'quota_blocked',
     custom_domain_error: 'plan_required',
     free: {
-      requests_per_month: 10000,
-      storage: '100MB',
-      db: '50MB',
-      realtime_messages_per_month: 1000,
-      realtime_concurrent_connections: 5,
+      requests_per_month: 100000,
+      storage: '1GB',
+      db: '100MB',
+      realtime_messages_per_month: 50000,
+      realtime_concurrent_connections: 20,
       custom_domain: false
       ,custom_domain_limit: 0
     },
     starter: {
-      requests_per_month: 100000,
-      storage: '1GB',
-      db: '250MB',
-      realtime_messages_per_month: 100000,
-      realtime_concurrent_connections: 50,
+      requests_per_month: 300000,
+      storage: '3GB',
+      db: '500MB',
+      realtime_messages_per_month: 200000,
+      realtime_concurrent_connections: 100,
       custom_domain: true
       ,custom_domain_limit: 1
     },
     pro: {
-      requests_per_month: 300000,
-      storage: '3GB',
-      db: '750MB',
-      realtime_messages_per_month: 300000,
-      realtime_concurrent_connections: 150,
+      requests_per_month: 1000000,
+      storage: '10GB',
+      db: '1GB',
+      realtime_messages_per_month: 500000,
+      realtime_concurrent_connections: 300,
       custom_domain: true
       ,custom_domain_limit: 1
     },
     business: {
-      requests_per_month: 1000000,
-      storage: '10GB',
-      db: '2.5GB',
+      requests_per_month: 3000000,
+      storage: '30GB',
+      db: '3GB',
       realtime_messages_per_month: 1000000,
-      realtime_concurrent_connections: 500,
+      realtime_concurrent_connections: 1000,
       custom_domain: true
       ,custom_domain_limit: 1
     }
@@ -1012,7 +1022,7 @@ function main() {
     console.log('사용 가능 기능: 서버, DB, 스토리지, 실시간');
     console.log('DB 구조 변경은 MCP/CLI 마이그레이션 도구를 사용하면 됩니다.');
     console.log('스토리지 파일 작업은 MCP/CLI 스토리지 도구를 사용하면 됩니다.');
-    console.log('실시간 메시지는 /_joripspace/realtime?room=main 으로 연결하면 됩니다.');
+    console.log('실시간 기능은 실시간 v2(/_joripspace/v2/realtime)와 조립스페이스 실시간 SDK를 사용하면 됩니다.');
     return;
   }
 
@@ -2390,6 +2400,8 @@ function projectAgentSessionFile(projectConfig = {}) {
 }
 
 module.exports = {
+  DEPLOYMENT_STORAGE_RECOVERY_LINES,
+  JORIPSPACE_LOGIN_GUIDANCE,
   JORIPSPACE_TOOL_SELECTION_LINES,
   JORIPSPACE_CLI_GUIDE,
   JORIPSPACE_NPM_ONBOARDING_DOCUMENT,
@@ -2400,6 +2412,8 @@ module.exports = {
   JORIPSPACE_PACKAGE_HELPER_DEPENDENCIES,
   SERVICE_EXAMPLE_LINES,
   BEGINNER_ONBOARDING_LINES,
+  EMPTY_PROJECT_SETUP_GUIDANCE,
+  TEMPLATE_SETUP_GUIDANCE_LINES,
   USER_CHOICE_PRESENTATION_RULE_LINES,
   LOCAL_TOOL_READINESS_RULE_LINES,
   GUIDE_REFRESH_ONLY_RULE_LINES,
@@ -2410,6 +2424,7 @@ module.exports = {
   SECRET_RULE_LINES,
   PAYMENT_PROVIDER_GUIDANCE_LINES,
   PROJECT_CAPABILITY_LINES,
+  PROJECT_PUBLIC_CACHE_LINES,
   REALTIME_DEVELOPMENT_RULE_LINES,
   PROJECT_PLAN_LIMIT_LINES,
   PROJECT_DOMAIN_LINES,
