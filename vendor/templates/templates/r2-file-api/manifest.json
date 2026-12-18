@@ -1,7 +1,7 @@
 {
   "id": "r2-file-api",
   "name": "R2 File API",
-  "description": "PUT and GET files through the project R2 bucket.",
+  "description": "Serve public files from the project R2 bucket. Upload with joripspace storage put or the Control API.",
   "entrypoint": "worker.js",
   "tags": ["starter", "r2", "api"]
 }
