@@ -4,6 +4,15 @@ async function cacheTagForKey(key) {
   return `r2-${hex}`;
 }
 
+function canUpload(request, secret) {
+  if (typeof secret !== 'string' || !secret.trim()) return false;
+  const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token || token.length !== secret.length) return false;
+  let diff = 0;
+  for (let i = 0; i < secret.length; i++) diff |= token.charCodeAt(i) ^ secret.charCodeAt(i);
+  return diff === 0;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -28,6 +37,12 @@ export default {
     }
 
     if (request.method === 'PUT') {
+      if (!canUpload(request, env.R2_UPLOAD_TOKEN)) {
+        return new Response('Unauthorized', {
+          status: 401,
+          headers: { 'WWW-Authenticate': 'Bearer', 'Cache-Control': 'private, no-store' },
+        });
+      }
       await env.STORAGE.put(key, request.body, {
         httpMetadata: {
           contentType: request.headers.get('content-type') ?? 'application/octet-stream',
