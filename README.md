@@ -170,19 +170,25 @@ joripspace report --help
 
 | Task | Commands |
 | --- | --- |
-| Connect and inspect a project | `login`, `start`, `projects`, `get` |
+| Connect and inspect a project | `login`, `start`, `projects`, `get`, `project pull`, `doctor` |
+| Check project health | `status`, `status --all`, `status --all --issues-only` |
+| Check a deployment | `diff`, `deploy --dry-run`, `verify` |
 | Deploy and inspect history | `deploy`, `deployments`, `deployment get`, `deployment pull`, `rollback` |
 | Find and install templates | `templates`, `template list`, `install-template`, `template pull` |
-| Work with a database | `db schema`, `db query`, `db migrate` |
-| Manage stored files | `storage list`, `storage get`, `storage put`, `storage delete` |
+| Work with a database | `db schema`, `db query`, `db migrate`, `db check`, `db export` |
+| Restore a database to a point in time | `db restore-point`, `db restore` |
+| Manage stored files | `storage list`, `storage get`, `storage put`, `storage delete`, `storage pull` |
+| Manage ZIP backups | `backup create`, `backup list`, `backup download` |
 | Save and restore work | `checkpoint save`, `checkpoint list`, `checkpoint restore`, `checkpoint deploy` |
 | Manage Secrets | `secret list`, `secret generate`, `secret set`, `secret update` |
 | Manage realtime services | `realtime-v2 status`, `realtime-v2 activate`, `realtime-v2 keys` |
 | Connect domains, schedules, and mail | `domain`, `cron`, `mail` |
-| Inspect errors and usage | `events`, `usage-summary`, `usage-breakdown` |
+| Inspect errors and usage | `events`, `events --since 1h`, `usage-summary`, `usage-breakdown` |
 | Prepare GitHub workflows or find guidance | `github prepare`, `knowledge search` |
 | Report a problem or suggest an improvement | `report`, `feedback` |
 | Identify or revoke a connection token | `tokens current`, `tokens revoke` |
+
+Before using `deploy --dry-run`, run `joripspace deploy --help` and confirm it lists `--dry-run`. Older versions may ignore the flag and deploy the app.
 
 The [CLI reference](https://joripspace.com/en/docs/cli/) covers the command groups and common options. GitHub source synchronization and template Git history features also require Git.
 
