@@ -77,6 +77,20 @@ joripspace events --project PROJECT --since 1h --event-type error --json
 
 The first command lists projects that need attention. If it returns a `next_cursor`, pass that value with `--cursor` on the same command to continue. Use `status --all` for a full overview. If a status result has `partial: true`, inspect `errors` to see which checks failed.
 
+## Resume work from a deployment
+
+A deployment can be the starting point for your next edit. When you deploy a build directory inside a connected workspace, keep the editable source, dependency manifests, lockfiles, build scripts and assets in the workspace. Files excluded by ignore rules or credential protection are omitted. A standalone bundle cannot recreate files that were never uploaded.
+
+To resume a particular deployment in a fresh folder, sign in and run
+
+```sh
+joripspace deployment pull --project PROJECT --deployment DEPLOYMENT_ID --cwd EMPTY_FOLDER --json
+```
+
+Open that folder and run `joripspace start --project PROJECT --guide-only` to refresh the project instructions without syncing another version. Reinstall dependencies from the lockfile, edit the source, rebuild and test. Follow the project's configured deployment workflow. For a direct deployment, use the restored ID as `--base-deployment` so you can review any intervening changes before publishing.
+
+You can switch between the CLI and MCP. With MCP, use `get_deployment_source` for a deployment or `restore_checkpoint` for a saved checkpoint. Both tools verify the downloaded files and restore the editable project at the workspace root when an original source snapshot is available. Restoring files leaves the running service unchanged.
+
 ## Deploy and verify
 
 For a GitHub-connected project, follow its configured branch or release workflow. For a direct deployment, work in the connected project folder. The example assumes your build produces `dist/worker.js`. Use your project's build command and output paths.
