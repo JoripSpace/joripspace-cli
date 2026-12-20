@@ -1,6 +1,8 @@
 # JoripSpace CLI
 
-Use `joripspace` to connect a local folder to a JoripSpace project, check deployments, and manage databases and files. Run commands in a terminal or give a coding agent access to the CLI on its own machine.
+Deploy a web app, restore its editable source on another machine, and publish your next change. You can start in the CLI and continue with an MCP agent, or use the CLI to pick up work an agent deployed.
+
+[Get started](#install-and-update) · [Restore a version](#resume-work-from-a-deployment) · [Deploy](#deploy-and-verify) · [Agent setup](#work-with-a-coding-agent) · [Commands](#find-a-command)
 
 [CLI reference](https://joripspace.com/en/docs/cli/) · [Agent workflows](https://joripspace.com/en/docs/agent-workflows/) · [GitHub](https://github.com/JoripSpace/joripspace-cli) · [What's new](#update-history) · [Support](#support)
 
@@ -13,7 +15,7 @@ npm install -g @joripspace/cli@latest
 joripspace --version
 ```
 
-To try the CLI without installing it globally, run `npx -y @joripspace/cli@latest --help`. For the examples below, replace `PROJECT` with a project name from `joripspace projects`.
+To try the CLI without installing it globally, run `npx -y @joripspace/cli@latest --help`.
 
 ## Connect a project
 
@@ -24,11 +26,12 @@ joripspace login
 joripspace projects
 ```
 
-If you need a new project, see [Create a project](#create-a-project). For an existing project, choose **one** of the following starting points.
+Replace `PROJECT` in the examples with the project slug from `joripspace projects`. If you need a new project, see [Create a project](#create-a-project). For an existing project, choose **one** starting point.
 
 | Where you're starting | Command | What happens |
 | --- | --- | --- |
 | A new machine or agent VM | `joripspace project pull --project PROJECT --cwd EMPTY_FOLDER --json` | Retrieves the project in an empty folder outside an existing Git checkout. |
+| A specific deployed version | [Restore a deployment](#resume-work-from-a-deployment) | Opens the version you select in a separate folder. The live app keeps running. |
 | An existing project folder | `joripspace start PROJECT --json` | Connects the folder and prepares instructions. This can also synchronize source files. |
 | A connected folder with local edits | `joripspace start PROJECT --guide-only --json` | Refreshes instructions and the project marker without synchronizing app source. |
 
@@ -40,6 +43,126 @@ joripspace doctor --json
 ```
 
 Check the project name before you make changes. The CLI looks for `.joripspace/project` in the current folder and its parents. Use a separate folder per project. Pass `--cwd "path to project"` to select a folder from elsewhere.
+
+## Resume work from a deployment
+
+Use `project pull` to set up a fresh workspace with the project's current source. Use `deployment pull` when you want to edit a particular release. **Restoring files leaves the live app, database and user uploads unchanged.**
+
+### Restore a specific version
+
+List deployments and copy the `deployment_id` of the successful version you want to edit.
+
+```sh
+joripspace deployments --project PROJECT --json
+```
+
+Replace `DEPLOYMENT_ID` below. Run these commands from the directory where you want to create the new folder.
+
+```sh
+mkdir restored-app
+joripspace deployment pull --project PROJECT --deployment DEPLOYMENT_ID --cwd restored-app --json
+cd restored-app
+joripspace start PROJECT --guide-only --json
+```
+
+`--guide-only` refreshes the project marker and agent instructions while keeping the version you selected. If you pull into a folder with conflicting files, the CLI stops. Use `--force` only when you intend to replace those files. The CLI backs them up outside the project first.
+
+### Edit and redeploy
+
+1. Open the restored source. For example, if the project built `src/index.ts` into `dist/worker.js`, edit `src/index.ts`.
+2. Reinstall dependencies using the project's lockfile. For an npm project with `package-lock.json`, run `npm ci`. Make your changes and run the project's tests.
+3. Check whether someone else has deployed since your starting point.
+
+```sh
+joripspace diff --project PROJECT --base-deployment DEPLOYMENT_ID --json
+```
+
+If a newer version is live, review those changes before publishing. Otherwise, [build and deploy](#deploy-and-verify) using the same deployment ID.
+
+### Switch between the CLI and MCP
+
+| Task | CLI | MCP |
+| --- | --- | --- |
+| Find a successful deployment | `deployments` | `list_deployments` |
+| Restore its source | `deployment pull` | `get_deployment_source` |
+| Save work without publishing | `checkpoint save` | `create_checkpoint` |
+| Restore a checkpoint | `checkpoint restore` | `restore_checkpoint` |
+
+For a [connected MCP agent](https://joripspace.com/en/docs/mcp/), try this prompt.
+
+> Restore deployment DEPLOYMENT_ID of PROJECT into an empty folder. Verify the files, install dependencies from the lockfile and run the build. Show me which source files I should edit. Leave the live app unchanged.
+
+The MCP archive helpers use Python 3 and need a writable workspace and network access to JoripSpace. The agent also needs the project's build tools. Keep temporary upload and restore URLs private.
+
+## Save and restore a checkpoint
+
+Save unfinished work before a large edit. Review the files and ignore rules first. Keep secrets and private files out of the archive.
+
+```sh
+joripspace checkpoint save --project PROJECT --label "Before navigation changes" --json
+joripspace checkpoint list --project PROJECT --json
+```
+
+To restore a checkpoint, run this command in the target folder. It lists the proposed changes without applying them.
+
+```sh
+joripspace checkpoint restore --project PROJECT --checkpoint CHECKPOINT_ID --json
+```
+
+**Review `additions`, `overwrites`, `deletions` and `protected_files_skipped` before applying.** A checkpoint can replace or remove local files. To apply the changes, run
+
+```sh
+joripspace checkpoint restore --project PROJECT --checkpoint CHECKPOINT_ID --apply --json
+```
+
+## Deploy and verify
+
+For a GitHub-connected project, follow its configured branch or release workflow. For a direct deployment, work in the connected project folder. The example assumes your build produces `dist/worker.js`. Use your project's build command and output paths.
+
+### Keep the project editable
+
+Run the CLI from the connected project root. When you deploy a build folder inside that root, such as `--dir dist`, the CLI packages the build output and a separate snapshot of the original project.
+
+- Keep source files, build scripts, dependency manifests, lockfiles and assets in the workspace. Check `.gitignore`, `.ignore`, `.joripspaceignore` and nested `.gitignore` files for rules that exclude required files.
+- Keep credentials out of source and build output. Use [Project Secrets](#project-secrets) for runtime keys.
+- A single-file deployment with `--source` includes only that file. A compiled bundle alone cannot recover source files that were never uploaded.
+
+### Check before deploying
+
+```sh
+joripspace deploy --help
+joripspace diff --project PROJECT --json
+```
+
+**Confirm that the help lists `--dry-run` before continuing.** Older versions can ignore the flag and deploy the app. See [Troubleshooting](#troubleshooting) if it's missing.
+
+`diff` compares deployment versions. Review local edits separately. If you restored a specific version, pass its ID with `--base-deployment`.
+
+```sh
+npm run build
+joripspace deploy --dry-run --project PROJECT --dir dist --entrypoint worker.js --label "Check build" --json
+```
+
+The entrypoint is relative to `--dir`. For an archive, `--dry-run` prepares the ZIP locally. Check `file_count`, `archive_bytes` and `entrypoint`. The server validates the snapshot during the actual deployment.
+
+To save a reusable deployment script in `package.json`, use `deploy --prepare` separately from `--dry-run`.
+
+### Publish a reviewed build
+
+The following command deploys the app. Replace `DEPLOYMENT_ID` with the ID you reviewed. If another deployment goes live first, the server rejects this request. For the first deployment of an empty project, use `--base-deployment none`.
+
+```sh
+joripspace deploy --project PROJECT --dir dist --entrypoint worker.js --base-deployment DEPLOYMENT_ID --label "Update app" --json
+```
+
+Save the returned `deployment_id` so you can restore this version later. For a build directory deployment, check `source_file_count` to see how many original files were included. Test the routes you changed. Replace `/api/health` with a route your app serves.
+
+```sh
+joripspace deployments --project PROJECT --json
+joripspace verify --project PROJECT --path /api/health --json
+```
+
+If the connection dropped during upload, inspect the deployment history before retrying. The server may already have completed the deployment.
 
 ## Work with a coding agent
 
@@ -76,59 +199,6 @@ joripspace events --project PROJECT --since 1h --event-type error --json
 ```
 
 The first command lists projects that need attention. If it returns a `next_cursor`, pass that value with `--cursor` on the same command to continue. Use `status --all` for a full overview. If a status result has `partial: true`, inspect `errors` to see which checks failed.
-
-## Resume work from a deployment
-
-A deployment can be the starting point for your next edit. When you deploy a build directory inside a connected workspace, keep the editable source, dependency manifests, lockfiles, build scripts and assets in the workspace. Files excluded by ignore rules or credential protection are omitted. A standalone bundle cannot recreate files that were never uploaded.
-
-To resume a particular deployment in a fresh folder, sign in and run
-
-```sh
-joripspace deployment pull --project PROJECT --deployment DEPLOYMENT_ID --cwd EMPTY_FOLDER --json
-```
-
-Open that folder and run `joripspace start --project PROJECT --guide-only` to refresh the project instructions without syncing another version. Reinstall dependencies from the lockfile, edit the source, rebuild and test. Follow the project's configured deployment workflow. For a direct deployment, use the restored ID as `--base-deployment` so you can review any intervening changes before publishing.
-
-You can switch between the CLI and MCP. With MCP, use `get_deployment_source` for a deployment or `restore_checkpoint` for a saved checkpoint. Both tools verify the downloaded files and restore the editable project at the workspace root when an original source snapshot is available. Restoring files leaves the running service unchanged.
-
-## Deploy and verify
-
-For a GitHub-connected project, follow its configured branch or release workflow. For a direct deployment, work in the connected project folder. The example assumes your build produces `dist/worker.js`. Use your project's build command and output paths.
-
-### Check before deploying
-
-```sh
-joripspace deploy --help
-joripspace diff --project PROJECT --json
-```
-
-**Confirm that the help lists `--dry-run` before continuing.** Older versions can ignore the flag and deploy the app. See [Troubleshooting](#troubleshooting) if it's missing.
-
-`diff` checks the current deployment against the recorded deployment ID. Use Git to review local edits. If the remote deployment has changed, review it before building.
-
-```sh
-npm run build
-joripspace deploy --dry-run --project PROJECT --dir dist --entrypoint worker.js --label "Check build" --json
-```
-
-The entrypoint is relative to `--dir`. Check the file count and resolve any validation errors. Keep credentials out of the build. To save a reusable deployment script in `package.json`, use `deploy --prepare` separately from `--dry-run`.
-
-### Publish a reviewed build
-
-The following command deploys the app. Replace `DEPLOYMENT_ID` with the ID you reviewed. If another deployment goes live first, the server rejects this request. For the first deployment of an empty project, use `--base-deployment none`.
-
-```sh
-joripspace deploy --project PROJECT --dir dist --entrypoint worker.js --base-deployment DEPLOYMENT_ID --label "Update app" --json
-```
-
-Check the deployment and test the routes you changed. Replace `/api/health` with a route your app serves.
-
-```sh
-joripspace deployments --project PROJECT --json
-joripspace verify --project PROJECT --path /api/health --json
-```
-
-If the connection dropped during upload, inspect the deployment history before retrying. The server may already have completed the deployment.
 
 ## Back up a database or storage
 
@@ -214,6 +284,8 @@ For an older connection, verify the target ID and use `joripspace tokens revoke 
 | Your shell still runs an older CLI | Use `Get-Command joripspace -All` in PowerShell or `command -v joripspace` on macOS and Linux to find the executable. |
 | Login appears to be waiting on a VM | Read stderr for the approval link. Keep the process alive until approval finishes. |
 | The folder points to the wrong project | Check `.joripspace/project`, including parent folders. Run `joripspace doctor --project PROJECT --json` in the intended folder. |
+| Only the compiled bundle was restored | Check the deployment ID. Look for a deployment or checkpoint that includes the original source snapshot. |
+| A required file is missing | Check the source folder and ignore rules used when the snapshot was created. Restore into an empty folder to rule out local conflicts. |
 | Your deployment was rejected after another deployment | Run `joripspace diff --project PROJECT --json` and review the new deployment before retrying. |
 
 ## Find a command
@@ -258,6 +330,12 @@ joripspace feedback --project PROJECT --summary "Add deployment history filters"
 Save the returned `report_id`. If the connection drops, check whether the report arrived before sending it again. For more options, run `joripspace report --help`.
 
 ## Update history
+
+### 0.11.0
+
+- **Switch between the CLI and MCP.** Both use the same restore plan to put editable source files, configuration, lockfiles and binary assets back at their original paths.
+- **Verify the source snapshot.** For new build snapshots, the server checks the file count and a SHA-256 digest covering the original paths and file contents. A mismatch stops the deployment.
+- **Resume from a checkpoint.** When a checkpoint includes an original source snapshot, `checkpoint restore` restores it at the workspace root, brings back a missing `.gitignore` and preserves existing local ignore rules.
 
 ### 0.10.1
 
