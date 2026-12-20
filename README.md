@@ -4,7 +4,7 @@ Deploy a web app, restore its editable source on another machine, and publish yo
 
 [Get started](#install-and-update) · [Restore a version](#resume-work-from-a-deployment) · [Deploy](#deploy-and-verify) · [Agent setup](#work-with-a-coding-agent) · [Commands](#find-a-command)
 
-[CLI reference](https://joripspace.com/en/docs/cli/) · [Agent workflows](https://joripspace.com/en/docs/agent-workflows/) · [GitHub](https://github.com/JoripSpace/joripspace-cli) · [What's new](#update-history) · [Support](#support)
+[CLI reference](https://joripspace.com/docs/cli/) · [Agent workflows](https://joripspace.com/docs/agent-workflows/) · [GitHub](https://github.com/JoripSpace/joripspace-cli) · [What's new](#update-history) · [Support](#support)
 
 ## Install and update
 
@@ -88,7 +88,7 @@ If a newer version is live, review those changes before publishing. Otherwise, [
 | Save work without publishing | `checkpoint save` | `create_checkpoint` |
 | Restore a checkpoint | `checkpoint restore` | `restore_checkpoint` |
 
-For a [connected MCP agent](https://joripspace.com/en/docs/mcp/), try this prompt.
+For a [connected MCP agent](https://joripspace.com/docs/mcp/), try this prompt.
 
 > Restore deployment DEPLOYMENT_ID of PROJECT into an empty folder. Verify the files, install dependencies from the lockfile and run the build. Show me which source files I should edit. Leave the live app unchanged.
 
@@ -180,7 +180,7 @@ joripspace login --no-open --json
 2. Keep the same process running while the user signs in and approves the connection in their browser.
 3. Read the final JSON result from stdout. If `start` requested authentication, run the returned `resume_command` after login succeeds.
 
-Reuse a valid login. Keep tokens and the private polling secret out of chat and logs. The CLI works independently of MCP. If your agent also uses MCP, follow the [MCP connection guide](https://joripspace.com/en/docs/mcp/) for that session.
+Reuse a valid login. Keep tokens and the private polling secret out of chat and logs. The CLI works independently of MCP. If your agent also uses MCP, follow the [MCP connection guide](https://joripspace.com/docs/mcp/) for that session.
 
 ### Read instructions and JSON results
 
@@ -368,7 +368,7 @@ See the [release guide](https://github.com/JoripSpace/joripspace-cli/blob/main/d
 
 ## Support
 
-For help with a project, see the [documentation](https://joripspace.com/en/docs/) or email [support@cosmosfarm.com](mailto:support@cosmosfarm.com). For issues in the CLI source, open a [GitHub issue](https://github.com/JoripSpace/joripspace-cli/issues).
+For help with a project, see the [documentation](https://joripspace.com/docs/) or email [support@cosmosfarm.com](mailto:support@cosmosfarm.com). For issues in the CLI source, open a [GitHub issue](https://github.com/JoripSpace/joripspace-cli/issues).
 
 ## License
 
