@@ -337,11 +337,7 @@ Requests to JoripSpace include the CLI version, the operating system (`windows`,
 
 ### 0.12.0
 
-Security update. Commands, options and output are unchanged.
-
-- **Run only the installed Git on Windows.** A `git.exe` placed in the project folder is no longer started instead of the Git found on `PATH`.
-- **Check downloaded folders safely.** Routine Git checks no longer run a file-monitor command configured inside the folder.
-- **Protect Git and connection files from templates.** A template archive that contains `.git`, `.env.joripspace` or a JoripSpace project marker is rejected before any file is written.
+- **Security improvements.** We recommend that everyone update to this version. Commands, options and output are unchanged.
 - **Report the client environment.** Requests include the CLI version, operating system and recognized AI agent name.
 
 ### 0.11.0
