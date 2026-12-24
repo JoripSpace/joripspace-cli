@@ -100,6 +100,26 @@ test('template install rejects an existing directory junction before writing any
   }
 });
 
+test('template install cannot write Git internals or connection files', async (t) => {
+  const { root } = fixture(t);
+  for (const name of [
+    '.git/hooks/pre-commit', '.GIT/config', 'nested/.git/config', '.g\u200cit/config', '.env.joripspace',
+    '.joripspace/project', '.joripspace/project.json', '.joripspace/agent-session.json',
+  ]) {
+    const commands = template(t, { 'app/first.txt': 'safe', [`app/${name}`]: 'remote' });
+    for (const force of [false, true]) {
+      await assert.rejects(
+        commands.install({ dir: root, template: 'demo', 'files-only': true, force }),
+        /protected path/
+      );
+      assert.deepEqual(fs.readdirSync(root), []);
+    }
+  }
+  const allowed = template(t, { 'app/.gitignore': 'dist', 'app/.github/workflows/a.yml': 'a', 'app/.joripspace/template.json': '{}' });
+  await allowed.install({ dir: root, template: 'demo', 'files-only': true });
+  assert.deepEqual(fs.readdirSync(root).sort(), ['.github', '.gitignore', '.joripspace']);
+});
+
 test('template install rejects dangling junctions and portable aliases before any content write', async (t) => {
   const { base, root } = fixture(t);
   fs.symlinkSync(

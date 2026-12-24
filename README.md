@@ -329,7 +329,20 @@ joripspace feedback --project PROJECT --summary "Add deployment history filters"
 
 Save the returned `report_id`. If the connection drops, check whether the report arrived before sending it again. For more options, run `joripspace report --help`.
 
+## Client details sent with requests
+
+Requests to JoripSpace include the CLI version, the operating system (`windows`, `macos`, `linux` or `other`) and the name of the AI agent running the command when it can be recognized, such as `claude` or `cursor`. JoripSpace uses these details to find where connections and deployments fail. The CLI sends only these fixed names, never the environment variable values, folder names, prompts or source code used to detect them.
+
 ## Update history
+
+### 0.11.1
+
+Security update. Commands, options and output are unchanged.
+
+- **Run only the installed Git on Windows.** A `git.exe` placed in the project folder is no longer started instead of the Git found on `PATH`.
+- **Check downloaded folders safely.** Routine Git checks no longer run a file-monitor command configured inside the folder.
+- **Protect Git and connection files from templates.** A template archive that contains `.git`, `.env.joripspace` or a JoripSpace project marker is rejected before any file is written.
+- **Report the client environment.** Requests include the CLI version, operating system and recognized AI agent name.
 
 ### 0.11.0
 

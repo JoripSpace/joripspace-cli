@@ -1,11 +1,11 @@
 #!/usr/bin/env node
+const { openExternalUrl } = require('../lib/system-command');
 const { message } = require('../lib/locale');
 const { redactAuthError } = require('../lib/auth-redaction');
 
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
 const { formatDeploymentFailure } = require('../lib/deployment-error');
 const {
   printHelp,
@@ -53,6 +53,7 @@ const approvalLogin = createApprovalLogin({
 const login = createLoginCommand({ ensureProjectEnvIgnored, projectWorkspaceDir, stringFlag, normalizeCredentialApiUrl, unauthenticatedApiBaseUrl, normalizeConnectToken, saveBrowserConnectToken, resolveConnection, approvalLogin });
 const { legacyCredentialSessionConnection, readProjectMarker, resolveProjectRoot } = require('../lib/start');
 const { projectStatus } = require('../lib/project-status');
+const { clientHeaders } = require('../lib/client-environment');
 const { buildTemplateDeployRequest, listTemplates } = loadTemplatesPackage();
 const templateCommands = createTemplateCommands({
   listTemplates,
@@ -1267,6 +1268,7 @@ async function apiRequest(flags, apiPath, options) {
     ...(options.adminToken ? { 'X-Joripspace-Admin-Token': options.adminToken } : {}),
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     'X-Joripspace-Session-Context': 'cli',
+    ...clientHeaders(),
   };
 
   const timeoutMs =
@@ -1687,27 +1689,6 @@ async function connectForStart(flags, context) {
   if (flags.json || !process.stdin.isTTY || !process.stdout.isTTY) return resolveConnection(flags);
   await approvalLogin.login({ ...flags, cwd: context.cwd }, normalizeCredentialApiUrl(unauthenticatedApiBaseUrl(flags)), { output: false });
   return resolveConnection({ ...flags, cwd: context.cwd });
-}
-
-function openExternalUrl(url) {
-  const command =
-    process.platform === 'win32'
-      ? { file: 'cmd.exe', args: ['/d', '/c', 'start', '', url] }
-      : process.platform === 'darwin'
-        ? { file: 'open', args: [url] }
-        : { file: 'xdg-open', args: [url] };
-  try {
-    const child = spawn(command.file, command.args, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.once('error', () => {});
-    child.unref();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function projectWorkspaceDir(flags, options = {}) {
