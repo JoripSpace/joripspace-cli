@@ -335,7 +335,7 @@ Requests to JoripSpace include the CLI version, the operating system (`windows`,
 
 ## Update history
 
-### 0.11.1
+### 0.12.0
 
 Security update. Commands, options and output are unchanged.
 
